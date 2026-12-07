@@ -77,7 +77,7 @@ show_table <- function(df, font_size = 8, fixed_col_width_cm = NULL, col_widths_
 show_plot <- function(fig) {
   if (is.null(fig)) return(invisible(NULL))
   f <- tempfile(fileext = ".png")
-  ggplot2::ggsave(f, fig$p, width = 6.3, height = fig$h, dpi = 220)
+  ggplot2::ggsave(f, fig$p, width = if (is.null(fig$w)) 6.3 else fig$w, height = fig$h, dpi = 220)
   cat(sprintf("\n\n![](%s)\n\n", normalizePath(f, winslash = "/")))
 }
 

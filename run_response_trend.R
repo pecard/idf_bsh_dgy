@@ -176,9 +176,10 @@ monthly         <- rbindlist(lapply(trend_thresholds, function(th) monthly_respo
 ##
 
 combined_plots <- by_th(function(th) list(p = plot_response_trend_combined(weekly_all[[as.character(th)]], th, trend_min_n_combined, show_ci = trend_ci_combined), h = 6.2))
-turbine_latency_plot <- list(p = plot_response_trend_by_turbine(weekly_turbine[[1L]], "latency", trend_thresholds[1L], trend_min_n_turbine, show_ci = trend_ci_turbine),
+trend_turbine_plot_width_in <- 15.6 / 2.54      # largura dos graficos por turbina: 15.6 cm
+turbine_latency_plot <- list(w = trend_turbine_plot_width_in, p = plot_response_trend_by_turbine(weekly_turbine[[1L]], "latency", trend_thresholds[1L], trend_min_n_turbine, show_ci = trend_ci_turbine),
                              h = response_trend_turbine_height(weekly_turbine[[1L]]))
-turbine_shutdown_plots <- by_th(function(th) list(p = plot_response_trend_by_turbine(weekly_turbine[[as.character(th)]], "shutdown", th, trend_min_n_turbine, show_ci = trend_ci_turbine),
+turbine_shutdown_plots <- by_th(function(th) list(w = trend_turbine_plot_width_in, p = plot_response_trend_by_turbine(weekly_turbine[[as.character(th)]], "shutdown", th, trend_min_n_turbine, show_ci = trend_ci_turbine),
                                                   h = response_trend_turbine_height(weekly_turbine[[as.character(th)]])))
 
 for (th in trend_thresholds) {
@@ -189,10 +190,10 @@ for (th in trend_thresholds) {
          plot_response_trend_combined(weekly_all[[as.character(th)]], th, trend_min_n_combined, show_ci = !isTRUE(trend_ci_combined)),
          width = 180, height = 150, units = "mm", dpi = 300, bg = "white")
   ggsave(out_file(sprintf("response_trend_by_turbine_%srpm", th), "png"), turbine_shutdown_plots[[as.character(th)]]$p,
-         width = 180, height = 25.4 * turbine_shutdown_plots[[as.character(th)]]$h, units = "mm", dpi = 300, bg = "white", limitsize = FALSE)
+         width = 156, height = 25.4 * turbine_shutdown_plots[[as.character(th)]]$h, units = "mm", dpi = 300, bg = "white", limitsize = FALSE)
 }
 ggsave(out_file("response_trend_by_turbine_latency", "png"), turbine_latency_plot$p,
-       width = 180, height = 25.4 * turbine_latency_plot$h, units = "mm", dpi = 300, bg = "white", limitsize = FALSE)
+       width = 156, height = 25.4 * turbine_latency_plot$h, units = "mm", dpi = 300, bg = "white", limitsize = FALSE)
 
 
 ##
