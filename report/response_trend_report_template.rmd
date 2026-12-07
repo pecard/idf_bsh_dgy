@@ -12,7 +12,9 @@ params:
   code_version: ""
   timezone_name: ""
   thresholds: !r NULL
-  min_n: !r NULL
+  min_n_combined: !r NULL
+  min_n_turbine: !r NULL
+  ci_combined: !r NULL
   n_turbines: !r NULL
   turbines_text: ""
   overall: !r NULL
@@ -124,7 +126,7 @@ This section states how each figure of the report is obtained. The results are d
 - **Latency**: the time from the start of the order to the first SCADA reading whose rotor speed is at least `r 100 * params$decline_pct`% below the rotor speed at the start. The rotor speed at the start is the latest reading up to `r pv(params$start_end_gap_sec)` s before the start of the order. Orders without such a reading are not evaluated, and orders whose rotor speed at the start was already below the cut-in speed (`r pv(params$cutin_rpm)` rpm) are not evaluated either. The search window is the duration of the order plus `r pv(params$buffer_after_end_sec)` s. Orders with no such drop inside the window are orders without response and are not part of the mean.
 - **Time to a speed threshold**: the time from the start of the order to the first SCADA reading with a rotor speed at or below the threshold (`r pv(params$thresholds)` rpm), in the same window. Orders that never reach it inside the window are not part of the mean. The evaluated orders are those with a reliable reading at the start and a rotor speed at or above the cut-in speed.
 - **Weeks**: Monday to Sunday, in local time (`r pv(params$timezone_name)`), by the start of the order. The first and the last week can be partial (only the orders inside the analysis period are counted) and are drawn with a lighter bar. A week without orders has no mean; the line is interrupted and the value is not shown as zero.
-- **Reading the weekly values**: each weekly mean is accompanied by the number of orders it is based on. Weeks with fewer than `r pv(params$min_n)` orders that reached the value are drawn with hollow points: their mean is unstable. The medians are in the tables and in the workbook. The dashed line in the combined figures is a LOESS smoother of the weeks with `r pv(params$min_n)` or more orders and only summarises the shape of the series.
+- **Reading the weekly values**: each weekly mean is accompanied by the number of orders it is based on. Weeks with fewer than `r pv(params$min_n_combined)` orders that reached the value (`r pv(params$min_n_turbine)` in the figures by turbine) are drawn with hollow points: their mean is unstable. The medians are in the tables and in the workbook. The dashed line in the combined figures is a LOESS smoother of the weeks with `r pv(params$min_n_combined)` or more orders and only summarises the shape of the series. `r if (isTRUE(params$ci_combined)) "The band in the combined figures is the 95% confidence interval of the weekly mean (Student t distribution, from the standard deviation and the number of orders of the week); orders of the same event or day are not independent, so the interval is narrower than the real uncertainty." else ""`
 
 # Combined trend (all turbines)
 

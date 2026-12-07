@@ -43,13 +43,20 @@ response_week_grid <- function(ini, end, tz) {
 ## Resumo semanal de UMA medida (por semana, e opcionalmente por turbina).
 ##   x: data.table com turbine, week_start, value (NA = nao atingido) e `eligible` (logico: universo avaliado)
 ##   Devolve week_start [, turbine], n_eligible, n_reached, mean/median/sd (so' das atingidas)
+.mean_ci <- function(v, level = 0.95) {
+  n <- length(v)
+  if (n < 2L) return(c(NA_real_, NA_real_))
+  h <- stats::qt(1 - (1 - level) / 2, df = n - 1L) * stats::sd(v) / sqrt(n)
+  round(c(mean(v) - h, mean(v) + h), 1)
+}
+
 .summarise_trend_measure <- function(x, by_turbine, prefix) {
   by <- if (by_turbine) c("week_start", "turbine") else "week_start"
-  cols <- paste0(prefix, c("_n_eligible", "_n_reached", "_mean_sec", "_median_sec", "_sd_sec"))
+  cols <- paste0(prefix, c("_n_eligible", "_n_reached", "_mean_sec", "_median_sec", "_sd_sec", "_ci_low_sec", "_ci_high_sec"))
   if (nrow(x) == 0L) {                           # sem dados: tabela vazia com as colunas certas (evita avisos do data.table)
     e <- data.table::data.table(week_start = x$week_start[0L])
     if (by_turbine) e[, turbine := character()]
-    e[, (cols) := list(integer(), integer(), numeric(), numeric(), numeric())]
+    e[, (cols) := list(integer(), integer(), numeric(), numeric(), numeric(), numeric(), numeric())]
     return(e[])
   }
   out <- x[, .(
@@ -57,9 +64,12 @@ response_week_grid <- function(ini, end, tz) {
     n_reached = sum(eligible & !is.na(value)),
     mean = if (any(eligible & !is.na(value))) round(mean(value[eligible & !is.na(value)]), 1) else NA_real_,
     median = if (any(eligible & !is.na(value))) round(stats::median(value[eligible & !is.na(value)]), 1) else NA_real_,
-    sd = if (sum(eligible & !is.na(value)) > 1L) round(stats::sd(value[eligible & !is.na(value)]), 1) else NA_real_
+    sd = if (sum(eligible & !is.na(value)) > 1L) round(stats::sd(value[eligible & !is.na(value)]), 1) else NA_real_,
+    ## intervalo de confianca de 95% da MEDIA (t de Student; precisa de >= 2 valores): media +/- t * sd / sqrt(n)
+    ci_low = .mean_ci(value[eligible & !is.na(value)])[1L],
+    ci_high = .mean_ci(value[eligible & !is.na(value)])[2L]
   ), by = by]
-  data.table::setnames(out, c("n_eligible", "n_reached", "mean", "median", "sd"), cols)
+  data.table::setnames(out, c("n_eligible", "n_reached", "mean", "median", "sd", "ci_low", "ci_high"), cols)
   out[]
 }
 
@@ -127,8 +137,8 @@ overall_response_summary <- function(latency_dt, tt_dt, threshold = 2) {
   s <- .summarise_trend_measure(tt[, .(turbine, week_start = rep(1L, .N), value = time_to_threshold_sec, eligible = TRUE)], FALSE, "shutdown")
   one <- function(x, prefix) {                  # 1 linha; sem dados: n = 0 e medidas NA
     if (nrow(x) > 0L) return(x[, -"week_start"])
-    z <- data.table::data.table(0L, 0L, NA_real_, NA_real_, NA_real_)
-    data.table::setnames(z, paste0(prefix, c("_n_eligible", "_n_reached", "_mean_sec", "_median_sec", "_sd_sec")))
+    z <- data.table::data.table(0L, 0L, NA_real_, NA_real_, NA_real_, NA_real_, NA_real_)
+    data.table::setnames(z, paste0(prefix, c("_n_eligible", "_n_reached", "_mean_sec", "_median_sec", "_sd_sec", "_ci_low_sec", "_ci_high_sec")))
     z
   }
   out <- cbind(data.table::data.table(n_orders = nrow(lat), threshold = th), one(l, "latency"), one(s, "shutdown"))
@@ -148,7 +158,7 @@ turbine_response_summary <- function(latency_dt, tt_dt, threshold = 2) {
   out <- merge(lat[, .(n_orders = .N), by = turbine], l[, -"week_start"], by = "turbine", all.x = TRUE)
   out <- if (is.null(s)) {
     out[, c("shutdown_n_eligible", "shutdown_n_reached") := list(0L, 0L)]
-    out[, c("shutdown_mean_sec", "shutdown_median_sec", "shutdown_sd_sec") := list(NA_real_, NA_real_, NA_real_)]
+    out[, c("shutdown_mean_sec", "shutdown_median_sec", "shutdown_sd_sec", "shutdown_ci_low_sec", "shutdown_ci_high_sec") := list(NA_real_, NA_real_, NA_real_, NA_real_, NA_real_)]
   } else merge(out, s[, -"week_start"], by = "turbine", all.x = TRUE)
   out[, threshold := th]
   data.table::setorder(out, turbine)
@@ -162,13 +172,16 @@ turbine_response_summary <- function(latency_dt, tt_dt, threshold = 2) {
 }
 
 ## Tendencia COMBINADA (todas as turbinas): 3 paineis -- media semanal da latencia, media semanal do
-## tempo ate' ao limiar, e n.o de ordens avaliadas. Pontos ocos = semanas com menos de min_n ordens
-## atingidas (media instavel); a linha tracejada e' um alisamento LOESS so' das semanas com n >= min_n
-## (se houver pelo menos 6).
-plot_response_trend_combined <- function(trend, threshold = 2, min_n = 3, date_breaks = "2 weeks") {
+## tempo ate' ao limiar, e n.o de ordens avaliadas. show_ci = TRUE: banda do intervalo de confianca de 95%
+## da media semanal (t de Student, ordens tratadas como independentes -- ordens do mesmo evento/dia sao
+## correlacionadas, por isso a banda e' otimista; limite inferior cortado em 0 s so' no desenho).
+## Pontos ocos = semanas com menos de min_n ordens atingidas (media instavel); a linha tracejada e' um
+## alisamento LOESS so' das semanas com n >= min_n (se houver pelo menos 6).
+plot_response_trend_combined <- function(trend, threshold = 2, min_n = 30, date_breaks = "2 weeks", show_ci = TRUE) {
   t <- data.table::copy(trend)
   mk <- function(prefix, label) {
     data.table::data.table(week_start = t$week_start, panel = label, value = t[[paste0(prefix, "_mean_sec")]],
+                           lo = pmax(0, t[[paste0(prefix, "_ci_low_sec")]]), hi = t[[paste0(prefix, "_ci_high_sec")]],
                            n = t[[paste0(prefix, "_n_reached")]], partial = t$is_partial)
   }
   lab_l <- "Mean latency (s)"
@@ -181,6 +194,7 @@ plot_response_trend_combined <- function(trend, threshold = 2, min_n = 3, date_b
 
   p <- ggplot2::ggplot(d, ggplot2::aes(x = week_start, y = value)) +
     ggplot2::geom_col(data = n_d, ggplot2::aes(alpha = partial), width = 5, fill = "#9DB4D0") +
+    {if (show_ci) ggplot2::geom_ribbon(data = d[!is.na(lo) & !is.na(hi)], ggplot2::aes(ymin = lo, ymax = hi, group = 1), fill = "#4C72B0", alpha = 0.22, colour = NA)} +
     ggplot2::geom_line(data = d[!is.na(value)], colour = "#4C72B0", linewidth = 0.5) +
     ggplot2::geom_point(data = d[!is.na(value)], ggplot2::aes(shape = stable), colour = "#2B5C8A", size = 1.8, fill = "white") +
     ggplot2::scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), labels = c(`TRUE` = sprintf("%d or more orders", min_n), `FALSE` = sprintf("fewer than %d orders", min_n)), name = NULL) +
@@ -189,7 +203,8 @@ plot_response_trend_combined <- function(trend, threshold = 2, min_n = 3, date_b
     ggplot2::scale_x_date(date_breaks = date_breaks, date_labels = "%d %b", expand = c(0.01, 0)) +
     ggplot2::labs(x = "Week starting (Monday)", y = NULL,
                   title = "Weekly evolution of the response to curtailments (all turbines)",
-                  caption = "Lighter bars: partial weeks. Hollow points: weeks with few orders, unstable means.") +
+                  caption = paste0("Lighter bars: partial weeks. Hollow points: weeks with fewer than ", min_n, " orders, unstable means.",
+                                   if (show_ci) " Band: 95% confidence interval of the weekly mean." else "")) +
     .trend_theme() + ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 0, hjust = 1))
   sm <- d[stable == TRUE]
   for (pn in levels(d$panel)[1:2]) {
@@ -205,14 +220,16 @@ plot_response_trend_combined <- function(trend, threshold = 2, min_n = 3, date_b
 ## Tendencia POR TURBINA de uma medida ("latency" ou "shutdown"): 1 painel por turbina, mesma escala de y
 ## (comparavel entre turbinas). Pontos ocos = semanas com menos de min_n ordens atingidas.
 plot_response_trend_by_turbine <- function(trend_turbine, measure = c("latency", "shutdown"), threshold = 2,
-                                           min_n = 3, ncol = 3, date_breaks = "4 weeks") {
+                                           min_n = 5, ncol = 3, date_breaks = "4 weeks", show_ci = FALSE) {
   measure <- match.arg(measure)
   d <- data.table::copy(trend_turbine)
   d[, value := get(paste0(measure, "_mean_sec"))]
   d[, n := get(paste0(measure, "_n_reached"))]
+  d[, lo := pmax(0, get(paste0(measure, "_ci_low_sec")))][, hi := get(paste0(measure, "_ci_high_sec"))]
   d[, stable := !is.na(n) & n >= min_n]
   ttl <- if (measure == "latency") "Weekly mean latency by turbine (s)" else sprintf("Weekly mean time to %s rpm by turbine (s)", threshold)
   ggplot2::ggplot(d[!is.na(value)], ggplot2::aes(x = week_start, y = value)) +
+    {if (show_ci) ggplot2::geom_ribbon(data = d[!is.na(lo) & !is.na(hi)], ggplot2::aes(ymin = lo, ymax = hi, group = 1), fill = "#4C72B0", alpha = 0.2, colour = NA)} +
     ggplot2::geom_line(colour = "#4C72B0", linewidth = 0.4) +
     ggplot2::geom_point(ggplot2::aes(shape = stable), colour = "#2B5C8A", size = 1.4, fill = "white") +
     ggplot2::scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), labels = c(`TRUE` = sprintf("%d or more orders", min_n), `FALSE` = sprintf("fewer than %d orders", min_n)), name = NULL) +
@@ -220,7 +237,8 @@ plot_response_trend_by_turbine <- function(trend_turbine, measure = c("latency",
     ggplot2::scale_x_date(date_breaks = date_breaks, date_labels = "%d %b", expand = c(0.02, 0)) +
     ggplot2::scale_y_continuous(limits = c(0, NA), expand = ggplot2::expansion(mult = c(0, 0.08))) +
     ggplot2::labs(x = "Week starting (Monday)", y = "Seconds", title = ttl,
-                  caption = "Same y scale in all panels. Hollow points: weeks with few orders. Weeks without orders are not drawn.") +
+                  caption = paste0("Same y scale in all panels. Hollow points: weeks with fewer than ", min_n, " orders. Weeks without orders are not drawn.",
+                                   if (show_ci) " Band: 95% confidence interval of the weekly mean." else "")) +
     .trend_theme()
 }
 

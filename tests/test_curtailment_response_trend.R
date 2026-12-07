@@ -34,6 +34,11 @@ stopifnot(nrow(tr) == 5L, all(tr$threshold == 2), w2$n_orders == 6L,
           w2$shutdown_n_eligible == 4L, w2$shutdown_n_reached == 2L, w2$shutdown_mean_sec == 40,                                                   # 30 e 50 atingidas; 2 NA fora
           w3$n_orders == 1L, w3$latency_mean_sec == 40, w3$shutdown_n_reached == 1L, w3$shutdown_mean_sec == 60,
           w4$n_orders == 0L, is.na(w4$latency_mean_sec), w4$latency_n_reached == 0L, is.na(w4$shutdown_mean_sec))
+# intervalo de confianca de 95% da media: 10, 20, 30 -> 20 +/- t(0.975, 2) * 10 / sqrt(3)
+h <- qt(0.975, 2) * 10 / sqrt(3)
+stopifnot(abs(w2$latency_ci_low_sec - round(20 - h, 1)) < 1e-9, abs(w2$latency_ci_high_sec - round(20 + h, 1)) < 1e-9,
+          is.na(w3$latency_ci_low_sec), is.na(w3$latency_ci_high_sec),                 # 1 so' valor: sem intervalo
+          w2$shutdown_ci_low_sec < 40, w2$shutdown_ci_high_sec > 40)
 # limiar 1 rpm
 tr1 <- weekly_response_trend(latency_dt_test, tt_dt_test, threshold = 1, by_turbine = FALSE, ini = ini, end = end, tz = tz)
 stopifnot(tr1[week_start == as.Date("2026-07-06"), shutdown_mean_sec] == 95, all(tr1$threshold == 1))
@@ -72,6 +77,8 @@ big_l[, curtailment_id := .I]; big_t <- big_l[, .(curtailment_id, threshold = 2,
 btr <- weekly_response_trend(big_l, big_t, 2, FALSE, ini2, end2, tz); btt <- weekly_response_trend(big_l, big_t, 2, TRUE, ini2, end2, tz)
 stopifnot(nrow(btr) == 23L, uniqueN(btt$turbine) == 7L)
 ggsave(tempfile(fileext = ".png"), plot_response_trend_combined(btr, 2), width = 8, height = 6)
+ggsave(tempfile(fileext = ".png"), plot_response_trend_combined(btr, 2, show_ci = FALSE), width = 8, height = 6)
+ggsave(tempfile(fileext = ".png"), plot_response_trend_by_turbine(btt, "latency", 2, show_ci = TRUE), width = 8, height = 6)
 ggsave(tempfile(fileext = ".png"), plot_response_trend_by_turbine(btt, "latency", 2), width = 8, height = response_trend_turbine_height(btt))
 ggsave(tempfile(fileext = ".png"), plot_response_trend_by_turbine(btt, "shutdown", 2), width = 8, height = 5)
 ggsave(tempfile(fileext = ".png"), plot_response_trend_combined(weekly_response_trend(empty_l, empty_t, 2, FALSE, ini, end, tz), 2), width = 8, height = 6)   # sem dados: nao falha
