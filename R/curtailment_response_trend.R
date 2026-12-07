@@ -258,3 +258,41 @@ response_trend_legend_turbine <- function(measure = c("latency", "shutdown"), th
          " Same y scale in all panels. Hollow points: weeks with fewer than ", min_n, " orders. Weeks without orders are not drawn.",
          if (show_ci) " Band: 95% confidence interval of the weekly mean." else "")
 }
+
+
+## Versao STANDALONE (autoexplicativa, para partilhar ou colar em apresentacoes): o mesmo grafico com o
+## titulo e as notas DENTRO da imagem. A nota vai em 2 linhas (quebra equilibrada entre palavras) e
+## alinhada a' esquerda pela margem do desenho (plot.caption.position = "plot"), para nao ser cortada
+## no lado direito. Em ingles.
+
+## Parte um texto em 2 linhas de comprimento parecido, so' entre palavras
+wrap_two_lines <- function(txt) {
+  w <- strsplit(txt, " ", fixed = TRUE)[[1L]]
+  if (length(w) < 2L) return(txt)
+  len <- cumsum(nchar(w) + 1L)
+  total <- len[length(len)]
+  cut <- which.min(pmax(len, total - len))           # minimiza a linha mais comprida
+  paste(paste(w[seq_len(cut)], collapse = " "), paste(w[-seq_len(cut)], collapse = " "), sep = "\n")
+}
+
+response_trend_standalone_text_combined <- function(threshold = 2, min_n = 30, show_ci = TRUE) {
+  list(title = "Weekly evolution of the response to curtailments (all turbines)",
+       notes = paste0("Lighter bars: partial weeks. Hollow points: weeks with fewer than ", min_n, " orders, unstable means. ",
+                      "Dashed line: LOESS smoother of the weeks with ", min_n, " or more orders.",
+                      if (show_ci) " Band: 95% confidence interval of the weekly mean." else ""))
+}
+
+response_trend_standalone_text_turbine <- function(measure = c("latency", "shutdown"), threshold = 2, min_n = 5, show_ci = FALSE) {
+  measure <- match.arg(measure)
+  list(title = if (measure == "latency") "Weekly mean latency by turbine (s)" else sprintf("Weekly mean shutdown time (reach %srpm) by turbine (s)", threshold),
+       notes = paste0("Same y scale in all panels. Hollow points: weeks with fewer than ", min_n, " orders. Weeks without orders are not drawn.",
+                      if (show_ci) " Band: 95% confidence interval of the weekly mean." else ""))
+}
+
+## p: ggplot sem titulo/nota; txt: list(title, notes)
+response_trend_standalone <- function(p, txt) {
+  p + ggplot2::labs(title = txt$title, caption = wrap_two_lines(txt$notes)) +
+    ggplot2::theme(plot.title = ggplot2::element_text(face = "bold", size = 11),
+                   plot.title.position = "plot", plot.caption.position = "plot",
+                   plot.caption = ggplot2::element_text(hjust = 0, size = 8, lineheight = 1.05, margin = ggplot2::margin(t = 8)))
+}

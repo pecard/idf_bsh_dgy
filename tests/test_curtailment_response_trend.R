@@ -93,4 +93,15 @@ lc <- response_trend_legend_combined(2, 30, TRUE); ln <- response_trend_legend_c
 stopifnot(grepl("reach 2rpm", lc, fixed = TRUE) || grepl("time to reach 2rpm", lc, fixed = TRUE), grepl("fewer than 30 orders", lc), grepl("Band: 95% confidence interval", lc), !grepl("Band", ln), grepl("1rpm", ln, fixed = TRUE))
 lt <- response_trend_legend_turbine("shutdown", 2, 5, TRUE); ll <- response_trend_legend_turbine("latency", 2, 5, FALSE)
 stopifnot(grepl("shutdown time (reach 2rpm) by turbine (s)", lt, fixed = TRUE), grepl("Band", lt), grepl("latency by turbine (s)", ll, fixed = TRUE), !grepl("Band", ll), grepl("Same y scale", ll))
+# versoes standalone: titulo + nota em 2 linhas
+w2l <- wrap_two_lines("Lighter bars: partial weeks. Hollow points: weeks with fewer than 30 orders, unstable means. Band: 95% confidence interval.")
+ln <- strsplit(w2l, "\n", fixed = TRUE)[[1]]
+stopifnot(length(ln) == 2L, abs(nchar(ln[1]) - nchar(ln[2])) < 25, identical(wrap_two_lines("one"), "one"),
+          identical(gsub("\n", " ", w2l, fixed = TRUE), "Lighter bars: partial weeks. Hollow points: weeks with fewer than 30 orders, unstable means. Band: 95% confidence interval."))
+tc <- response_trend_standalone_text_combined(2, 30, TRUE); tt2 <- response_trend_standalone_text_turbine("shutdown", 2, 5, FALSE)
+sp <- response_trend_standalone(plot_response_trend_combined(btr, 2), tc)
+stopifnot(identical(sp$labels$title, tc$title), length(strsplit(sp$labels$caption, "\n", fixed = TRUE)[[1]]) == 2L, grepl("Band", tc$notes), !grepl("Band", tt2$notes),
+          grepl("reach 2rpm", tt2$title, fixed = TRUE))
+ggsave(tempfile(fileext = ".png"), sp, width = 180, height = 165, units = "mm")
+ggsave(tempfile(fileext = ".png"), response_trend_standalone(plot_response_trend_by_turbine(btt, "shutdown", 2), tt2), width = 156, height = 150, units = "mm")
 cat("test_curtailment_response_trend OK\n")
