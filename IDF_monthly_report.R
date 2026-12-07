@@ -130,7 +130,9 @@ dir.create(folder_output, showWarnings = FALSE, recursive = TRUE)
 ## QUALITY STANDARDS ----
 ##
 
-username <- check_username()
+## monthly_username (opcional): nome a usar sem abrir o dialogo de check_username() -- util
+## ao correr varios relatorios seguidos (run_monthly_reports_batch.R define-o uma vez)
+username <- if (exists("monthly_username")) monthly_username else check_username()
 
 ## Versao do codigo que gerou este relatorio especifico -- rastreabilidade:
 ## se num mes seguinte ajustarmos conteudo/formula, isto identifica
@@ -232,6 +234,22 @@ if (!exists("force_reread_heartbeats"))   force_reread_heartbeats   <- force_rer
 ## xlsx de anexo, sem esperar pelo relatorio completo.
 if (!exists("generate_report")) generate_report <- TRUE
 
+## GUARDA contra dados de OUTRO parque em memoria: reuse_or_load_cache() abaixo reutiliza
+## track_dt_unfilt/... se ja existirem na sessao, sem saber de que parque sao -- correr o
+## relatorio do BSH e a seguir o do DGY na mesma sessao R (ou depois de IDF_analysis.R de outro
+## parque) usaria os dados do parque errado. .monthly_cache_farm regista o parque dos objetos
+## carregados por ESTE script; se for diferente de farm_code (ou nao existir, ou seja, os
+## objetos vieram de outra origem), descartam-se e voltam a ser lidos da cache em disco
+## (cache/<farm_code>/, rapido). Varios meses SEGUIDOS do mesmo parque continuam a reutilizar
+## a memoria, como antes.
+if (!identical(get0(".monthly_cache_farm", envir = globalenv()), farm_code)) {
+  stale <- intersect(c("track_dt_unfilt", "curtl_dt_unfilt", "scada_dt_unfilt", "heartb_dt_unfilt"), ls(envir = globalenv()))
+  if (length(stale) > 0L) {
+    message(sprintf("Dados em memoria de outro parque/origem descartados (%s) -- a ler de cache/%s/.", paste(stale, collapse = ", "), farm_code))
+    rm(list = stale, envir = globalenv())
+  }
+}
+
 ## reuse_or_load_cache() (R/data_cache.R): se estes objetos ja estiverem em
 ## memoria de uma corrida anterior NA MESMA sessao R (ex: gerar o relatorio
 ## para varios meses seguidos sem reiniciar o R), reutiliza-os sem tocar no
@@ -263,6 +281,8 @@ heartb_dt_unfilt <- reuse_or_load_cache(
   function() read_heartbeats_data(databases_dirs, heartbeats_pattern, tz = proj_timezone, farm_pattern = if (exists("farm_pattern")) farm_pattern else NULL),
   force_reread = force_reread_heartbeats, tz = proj_timezone
 )
+
+assign(".monthly_cache_farm", farm_code, envir = globalenv())   # ver GUARDA acima
 
 ## Localizacao das turbinas + matriz manual turbina<->IDF -- so' para o plot
 ## espacial de disponibilidade (secção 1); nenhuma outra seccao do relatorio
