@@ -73,7 +73,7 @@ for (p in packages) {
 ## preciso nem seguro dar source() a este ficheiro a partir de dentro dele
 ## proprio.
 if (!exists("report_month")) {
-  report_month <- "2026-07"  ## <<< editar aqui o mes a processar, ex: "2026-08"
+  report_month <- "2026-08"  ## <<< editar aqui o mes a processar, ex: "2026-08"
 }
 
 ## rstudioapi::getActiveDocumentContext()$path so' resolve de forma fiavel
@@ -210,7 +210,7 @@ folder_cache <- file.path("cache", farm_code)
 ## depois de descarregar dados novos, para forcar a releitura e regravar a
 ## cache com o conteudo atualizado -- a cache e' partilhada com
 ## IDF_analysis.R, por isso essa releitura tambem beneficia esse script.
-if (!exists("force_reread_cache_monthly")) force_reread_cache_monthly <- FALSE
+if (!exists("force_reread_cache_monthly")) force_reread_cache_monthly <- T
 
 ## Flags por dataset -- por omissao seguem force_reread_cache_monthly acima
 ## (o comportamento de sempre: FALSE reutiliza os 4, TRUE relê os 4), mas
