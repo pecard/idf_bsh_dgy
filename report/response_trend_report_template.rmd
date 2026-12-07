@@ -201,14 +201,14 @@ for (th in params$thresholds) {
 
 - All times are local time (`r pv(params$timezone_name)`). The analysis period is `r pv(params$period_start)` to `r pv(params$period_end)`, by calendar day in that time zone.
 - Duplicate rows in the raw files are removed on loading.
-- Only the orders and SCADA readings available when the report was produced are used; the period covered by each dataset, which can be wider than the analysis period, is:
+- Only the orders and SCADA readings available when the report was produced are used. The columns "Available" show everything in the data files read, which can go beyond the analysis period; the columns "Analysis" show the part inside the analysis period that is used in this report (curtailment orders of the turbines with SCADA data that start in the period, and the SCADA readings of the period):
 
 ```{r data-sources, results='asis'}
 x <- params$data_sources
 gap()
 if (!is.null(x) && nrow(x) > 0L) {
   x <- as.data.frame(x); x[is.na(x)] <- "-"
-  show_table(x, font_size = 9)
+  show_table(x, font_size = 8, fixed_col_width_cm = 2.2, col_widths_cm = c(Dataset = 2.4))
 } else cat("The data coverage table is not available for this run.\n\n")
 ```
 

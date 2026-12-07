@@ -245,6 +245,22 @@ writeLines(c(sprintf("Run: %s", run_stamp), sprintf("Farm: %s", farm_code), spri
 ## 7. Relatorio Word ----
 ##
 
+## Tabela de dados: o que esta' DISPONIVEL nos ficheiros lidos (toda a cache, pode ir alem do periodo) e a parte
+## USADA nesta analise (dentro do periodo): curtailments das turbinas com SCADA com start no periodo; leituras
+## SCADA no periodo.
+fmt_dt <- function(x) if (length(x) == 0L || all(is.na(x))) "-" else format(x, "%Y-%m-%d %H:%M")
+scada_used <- scada_dt[datetime >= filter_ini & datetime <= filter_end]
+data_sources_df <- data.frame(
+  Dataset = c("Curtailments", "SCADA"),
+  `Available: first` = c(fmt_dt(min(curtl_dt_unfilt$start)), fmt_dt(min(scada_dt_unfilt$datetime))),
+  `Available: last` = c(fmt_dt(max(curtl_dt_unfilt$start)), fmt_dt(max(scada_dt_unfilt$datetime))),
+  `Available: rows` = format(c(nrow(curtl_dt_unfilt), nrow(scada_dt_unfilt)), big.mark = ","),
+  `Analysis: first` = c(fmt_dt(min(curtl_scada_dt$start)), fmt_dt(min(scada_used$datetime))),
+  `Analysis: last` = c(fmt_dt(max(curtl_scada_dt$start)), fmt_dt(max(scada_used$datetime))),
+  `Analysis: rows` = format(c(nrow(curtl_scada_dt), nrow(scada_used)), big.mark = ","),
+  check.names = FALSE, stringsAsFactors = FALSE
+)
+
 report_params <- list(
   title = sprintf("Evolution of the Response to Curtailments - %s", project_ref),
   project_ref = project_ref, farm_code = farm_code,
@@ -257,7 +273,7 @@ report_params <- list(
   combined_plots = combined_plots, turbine_latency_plot = turbine_latency_plot, turbine_shutdown_plots = turbine_shutdown_plots,
   decline_pct = curtailment_latency_decline_pct, start_end_gap_sec = curtailment_start_end_gap_sec,
   buffer_after_end_sec = shutdown_time_buffer_sec, cutin_rpm = curtailment_cutin_rpm,
-  data_sources = build_data_sources_table(NULL, curtl_dt_unfilt, scada_dt_unfilt, NULL)[c(2L, 3L), ],
+  data_sources = data_sources_df,
   xlsx_name = out_name("response_trend", "xlsx", trend_tag, run_stamp)
 )
 
