@@ -19,10 +19,14 @@
 ##
 ## NUNCA copiar as linhas abaixo para dentro de IDF_monthly_report.R.
 ##
-## Este e' o launcher do Bash (BSH) -- nao define monthly_settings_file,
-## por isso usa a omissao de IDF_monthly_report.R ("monthlyReportSettings_BSH.R").
+## Este e' o launcher do Bash (BSH). Define monthly_settings_file EXPLICITAMENTE (abaixo): se na mesma
+## sessao R tiver corrido antes o launcher do DGY, monthly_settings_file ficaria com o valor do DGY e
+## IDF_monthly_report.R so' usa a omissao BSH quando a variavel nao existe -- o relatorio do BSH sairia
+## com o settings (e os dados) do DGY.
 ## Ver run_monthly_report_DGY.R para o equivalente do Dzhankeldy.
 ##
+
+monthly_settings_file <- "monthlyReportSettings_BSH.R"
 
 report_month <- "2026-08"
 
@@ -33,20 +37,19 @@ report_month <- "2026-08"
 ## comentario em IDF_monthly_report.R, secção "0. Import data"). Voltar a
 ## FALSE depois dessa corrida -- deixar TRUE religa sempre os ficheiros
 ## brutos, mais lento sem necessidade.
-force_reread_cache_monthly <- T
+force_reread_cache_monthly <- F
 
-## Flag por dataset -- so' este dataset relê dos ficheiros brutos, os
-## outros 3 (tracks/scada/heartbeats) ficam pela cache (ver
-## force_reread_cache_monthly acima e a nota em IDF_monthly_report.R,
-## secção "0. Import data"). Util quando so' uma fonte tem ficheiros
-## novos/corrigidos -- 2026-09, curtailments corrigido depois do bug do
-## curtailments_pattern. Comentar/apagar esta linha (ou por FALSE) quando
-## ja nao for preciso.
+## Flags por dataset -- por omissao SEGUEM force_reread_cache_monthly (acima): TRUE relê os 4 datasets
+## dos ficheiros brutos, FALSE usa a cache dos 4. Para reler SO' um dataset (os outros 3 pela cache),
+## deixar force_reread_cache_monthly <- F e por TRUE so' a linha desse dataset.
+## ATENCAO: escrever aqui FALSE/TRUE literal (em vez de force_reread_cache_monthly) faz essa linha
+## ganhar sempre sobre force_reread_cache_monthly -- com os 4 em FALSE, force_reread_cache_monthly <- T
+## nao relia nada (IDF_monthly_report.R so' herda o valor global quando a flag do dataset nao existe).
 
-force_reread_curtailments <- FALSE
-force_reread_tracks <-       FALSE
-force_reread_scada <-        FALSE
-force_reread_heartbeats <-   FALSE
+force_reread_curtailments <- force_reread_cache_monthly
+force_reread_tracks       <- force_reread_cache_monthly
+force_reread_scada        <- force_reread_cache_monthly
+force_reread_heartbeats   <- force_reread_cache_monthly
 
 ## TRUE por omissao (gera o .docx final). Mudar para FALSE quando estas so'
 ## a testar/depurar uma secção e queres inspecionar as tabelas/objetos

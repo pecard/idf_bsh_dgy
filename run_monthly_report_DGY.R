@@ -21,7 +21,7 @@
 
 monthly_settings_file <- "monthlyReportSettings_DGY.R"
 
-report_month <- "2026-07"
+report_month <- "2026-08"
 
 ## Deixar FALSE na maioria das corridas -- so' mudar para TRUE na 1a corrida
 ## a seguir a descarregar dados novos, para forcar a releitura dos
@@ -33,17 +33,17 @@ report_month <- "2026-07"
 ## monthlyReportSettings_DGY.R).
 force_reread_cache_monthly <- F
 
-## Flags por dataset -- expostas aqui (em vez de so' herdarem
-## force_reread_cache_monthly acima) para poderes forcar a releitura de UM
-## SO' dataset dos ficheiros brutos, deixando os outros 3 pela cache -- ver
-## force_reread_cache_monthly acima e a nota em IDF_monthly_report.R,
-## secção "0. Import data". Deixar F na maioria das corridas -- mudar so'
-## a flag do dataset que precisas de reler para TRUE.
+## Flags por dataset -- por omissao SEGUEM force_reread_cache_monthly (acima): TRUE relê os 4 datasets
+## dos ficheiros brutos, FALSE usa a cache dos 4. Para reler SO' um dataset (os outros 3 pela cache),
+## deixar force_reread_cache_monthly <- F e por TRUE so' a linha desse dataset.
+## ATENCAO: escrever aqui FALSE/TRUE literal (em vez de force_reread_cache_monthly) faz essa linha
+## ganhar sempre sobre force_reread_cache_monthly -- com os 4 em FALSE, force_reread_cache_monthly <- T
+## nao relia nada (IDF_monthly_report.R so' herda o valor global quando a flag do dataset nao existe).
 
-force_reread_curtailments <- FALSE
-force_reread_tracks       <- FALSE
-force_reread_scada        <- FALSE
-force_reread_heartbeats   <- FALSE
+force_reread_curtailments <- force_reread_cache_monthly
+force_reread_tracks       <- force_reread_cache_monthly
+force_reread_scada        <- force_reread_cache_monthly
+force_reread_heartbeats   <- force_reread_cache_monthly
 
 ## TRUE por omissao (gera o .docx final). Mudar para FALSE quando estas so'
 ## a testar/depurar uma secção e queres inspecionar as tabelas/objetos
