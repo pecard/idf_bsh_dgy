@@ -184,8 +184,8 @@ plot_response_trend_combined <- function(trend, threshold = 2, min_n = 30, date_
                            lo = pmax(0, t[[paste0(prefix, "_ci_low_sec")]]), hi = t[[paste0(prefix, "_ci_high_sec")]],
                            n = t[[paste0(prefix, "_n_reached")]], partial = t$is_partial)
   }
-  lab_l <- "Mean latency (s)"
-  lab_s <- sprintf("Mean shutdown time (reach %srpm) (s)", threshold)
+  lab_l <- "Latency (s)"
+  lab_s <- "Shutdown (s)"
   lab_n <- "Orders (n)"
   d <- rbind(mk("latency", lab_l), mk("shutdown", lab_s))
   d[, stable := !is.na(n) & n >= min_n]
@@ -201,11 +201,8 @@ plot_response_trend_combined <- function(trend, threshold = 2, min_n = 30, date_
     ggplot2::scale_alpha_manual(values = c(`FALSE` = 1, `TRUE` = 0.45), guide = "none") +
     ggplot2::facet_grid(panel ~ ., scales = "free_y", switch = "y") +
     ggplot2::scale_x_date(date_breaks = date_breaks, date_labels = "%d %b", expand = c(0.01, 0)) +
-    ggplot2::labs(x = "Week starting (Monday)", y = NULL,
-                  title = "Weekly evolution of the response to curtailments (all turbines)",
-                  caption = paste0("Lighter bars: partial weeks. Hollow points: weeks with fewer than ", min_n, " orders, unstable means.",
-                                   if (show_ci) " Band: 95% confidence interval of the weekly mean." else "")) +
-    .trend_theme() + ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 0, hjust = 1))
+    ggplot2::labs(x = "Week starting (Monday)", y = NULL) +
+    .trend_theme() + ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90, hjust = 0.5))
   sm <- d[stable == TRUE]
   for (pn in levels(d$panel)[1:2]) {
     s <- sm[panel == pn]
@@ -227,7 +224,6 @@ plot_response_trend_by_turbine <- function(trend_turbine, measure = c("latency",
   d[, n := get(paste0(measure, "_n_reached"))]
   d[, lo := pmax(0, get(paste0(measure, "_ci_low_sec")))][, hi := get(paste0(measure, "_ci_high_sec"))]
   d[, stable := !is.na(n) & n >= min_n]
-  ttl <- if (measure == "latency") "Weekly mean latency by turbine (s)" else sprintf("Weekly mean shutdown time (reach %srpm) by turbine (s)", threshold)
   ggplot2::ggplot(d[!is.na(value)], ggplot2::aes(x = week_start, y = value)) +
     {if (show_ci) ggplot2::geom_ribbon(data = d[!is.na(lo) & !is.na(hi)], ggplot2::aes(ymin = lo, ymax = hi, group = 1), fill = "#4C72B0", alpha = 0.2, colour = NA)} +
     ggplot2::geom_line(colour = "#4C72B0", linewidth = 0.4) +
@@ -236,9 +232,7 @@ plot_response_trend_by_turbine <- function(trend_turbine, measure = c("latency",
     ggplot2::facet_wrap(~ turbine, ncol = ncol) +
     ggplot2::scale_x_date(date_breaks = date_breaks, date_labels = "%b", expand = c(0.02, 0)) +
     ggplot2::scale_y_continuous(limits = c(0, NA), expand = ggplot2::expansion(mult = c(0, 0.08))) +
-    ggplot2::labs(x = "Week starting (Monday)", y = "Seconds", title = ttl,
-                  caption = paste0("Same y scale in all panels. Hollow points: weeks with fewer than ", min_n, " orders. Weeks without orders are not drawn.",
-                                   if (show_ci) " Band: 95% confidence interval of the weekly mean." else "")) +
+    ggplot2::labs(x = "Week starting (Monday)", y = "Seconds") +
     .trend_theme()
 }
 
@@ -246,4 +240,21 @@ plot_response_trend_by_turbine <- function(trend_turbine, measure = c("latency",
 response_trend_turbine_height <- function(trend_turbine, ncol = 4, per_row = 1.45, base = 1.5) {
   n <- data.table::uniqueN(trend_turbine$turbine)
   base + per_row * ceiling(max(n, 1L) / ncol)
+}
+
+
+## Texto da LEGENDA de cada figura (o titulo e as notas deixam de ir dentro do grafico e passam a legenda,
+## escrita pelo relatorio por baixo da figura). Em ingles.
+response_trend_legend_combined <- function(threshold = 2, min_n = 30, show_ci = TRUE) {
+  paste0("Weekly evolution of the response to curtailments (all turbines): mean latency, mean shutdown time (time to reach ", threshold,
+         "rpm) and number of orders per week (weeks start on Monday). Lighter bars: partial weeks. Hollow points: weeks with fewer than ", min_n,
+         " orders, unstable means. Dashed line: LOESS smoother of the weeks with ", min_n, " or more orders.",
+         if (show_ci) " Band: 95% confidence interval of the weekly mean." else "")
+}
+
+response_trend_legend_turbine <- function(measure = c("latency", "shutdown"), threshold = 2, min_n = 5, show_ci = FALSE) {
+  measure <- match.arg(measure)
+  paste0(if (measure == "latency") "Weekly mean latency by turbine (s)." else sprintf("Weekly mean shutdown time (reach %srpm) by turbine (s).", threshold),
+         " Same y scale in all panels. Hollow points: weeks with fewer than ", min_n, " orders. Weeks without orders are not drawn.",
+         if (show_ci) " Band: 95% confidence interval of the weekly mean." else "")
 }

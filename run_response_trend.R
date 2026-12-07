@@ -175,11 +175,11 @@ monthly         <- rbindlist(lapply(trend_thresholds, function(th) monthly_respo
 ## 5. Graficos ----
 ##
 
-combined_plots <- by_th(function(th) list(p = plot_response_trend_combined(weekly_all[[as.character(th)]], th, trend_min_n_combined, show_ci = trend_ci_combined), h = 6.2))
+combined_plots <- by_th(function(th) list(p = plot_response_trend_combined(weekly_all[[as.character(th)]], th, trend_min_n_combined, show_ci = trend_ci_combined), h = 6.2, legend = response_trend_legend_combined(th, trend_min_n_combined, trend_ci_combined)))
 trend_turbine_plot_width_in <- 15.6 / 2.54      # largura dos graficos por turbina: 15.6 cm
-turbine_latency_plot <- list(w = trend_turbine_plot_width_in, p = plot_response_trend_by_turbine(weekly_turbine[[1L]], "latency", trend_thresholds[1L], trend_min_n_turbine, show_ci = trend_ci_turbine),
+turbine_latency_plot <- list(w = trend_turbine_plot_width_in, legend = response_trend_legend_turbine("latency", trend_thresholds[1L], trend_min_n_turbine, trend_ci_turbine), p = plot_response_trend_by_turbine(weekly_turbine[[1L]], "latency", trend_thresholds[1L], trend_min_n_turbine, show_ci = trend_ci_turbine),
                              h = response_trend_turbine_height(weekly_turbine[[1L]]))
-turbine_shutdown_plots <- by_th(function(th) list(w = trend_turbine_plot_width_in, p = plot_response_trend_by_turbine(weekly_turbine[[as.character(th)]], "shutdown", th, trend_min_n_turbine, show_ci = trend_ci_turbine),
+turbine_shutdown_plots <- by_th(function(th) list(w = trend_turbine_plot_width_in, legend = response_trend_legend_turbine("shutdown", th, trend_min_n_turbine, trend_ci_turbine), p = plot_response_trend_by_turbine(weekly_turbine[[as.character(th)]], "shutdown", th, trend_min_n_turbine, show_ci = trend_ci_turbine),
                                                   h = response_trend_turbine_height(weekly_turbine[[as.character(th)]])))
 
 for (th in trend_thresholds) {

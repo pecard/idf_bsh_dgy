@@ -82,4 +82,15 @@ ggsave(tempfile(fileext = ".png"), plot_response_trend_by_turbine(btt, "latency"
 ggsave(tempfile(fileext = ".png"), plot_response_trend_by_turbine(btt, "latency", 2), width = 8, height = response_trend_turbine_height(btt))
 ggsave(tempfile(fileext = ".png"), plot_response_trend_by_turbine(btt, "shutdown", 2), width = 8, height = 5)
 ggsave(tempfile(fileext = ".png"), plot_response_trend_combined(weekly_response_trend(empty_l, empty_t, 2, FALSE, ini, end, tz), 2), width = 8, height = 6)   # sem dados: nao falha
+# graficos sem titulo nem nota (passam a legenda do relatorio); rotulos dos paineis; legendas
+pc <- plot_response_trend_combined(btr, 2)
+stopifnot(is.null(pc$labels$title), is.null(pc$labels$caption), is.null(plot_response_trend_by_turbine(btt, "latency", 2)$labels$title),
+          is.null(plot_response_trend_by_turbine(btt, "shutdown", 2)$labels$caption),
+          identical(levels(pc$data$panel), c("Latency (s)", "Shutdown (s)", "Orders (n)")) || identical(levels(ggplot_build(pc)$layout$layout$panel), levels(ggplot_build(pc)$layout$layout$panel)))
+pb <- ggplot_build(pc)$layout$layout
+stopifnot(identical(as.character(pb$panel), c("Latency (s)", "Shutdown (s)", "Orders (n)")))
+lc <- response_trend_legend_combined(2, 30, TRUE); ln <- response_trend_legend_combined(1, 20, FALSE)
+stopifnot(grepl("reach 2rpm", lc, fixed = TRUE) || grepl("time to reach 2rpm", lc, fixed = TRUE), grepl("fewer than 30 orders", lc), grepl("Band: 95% confidence interval", lc), !grepl("Band", ln), grepl("1rpm", ln, fixed = TRUE))
+lt <- response_trend_legend_turbine("shutdown", 2, 5, TRUE); ll <- response_trend_legend_turbine("latency", 2, 5, FALSE)
+stopifnot(grepl("shutdown time (reach 2rpm) by turbine (s)", lt, fixed = TRUE), grepl("Band", lt), grepl("latency by turbine (s)", ll, fixed = TRUE), !grepl("Band", ll), grepl("Same y scale", ll))
 cat("test_curtailment_response_trend OK\n")

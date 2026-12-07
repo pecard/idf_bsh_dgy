@@ -74,11 +74,17 @@ show_table <- function(df, font_size = 8, fixed_col_width_cm = NULL, col_widths_
   invisible(NULL)
 }
 
+fig_n <- 0L
 show_plot <- function(fig) {
   if (is.null(fig)) return(invisible(NULL))
   f <- tempfile(fileext = ".png")
   ggplot2::ggsave(f, fig$p, width = if (is.null(fig$w)) 6.3 else fig$w, height = fig$h, dpi = 220)
   cat(sprintf("\n\n![](%s)\n\n", normalizePath(f, winslash = "/")))
+  # legenda da figura (titulo e notas) por baixo, numerada
+  if (!is.null(fig$legend) && nzchar(fig$legend)) {
+    fig_n <<- fig_n + 1L
+    cat(sprintf("*Figure %d. %s*\n\n", fig_n, fig$legend))
+  }
 }
 
 th_main <- if (length(params$thresholds)) params$thresholds[1L] else NA
