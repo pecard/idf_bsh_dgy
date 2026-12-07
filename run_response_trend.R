@@ -18,7 +18,9 @@
 ## Cada corrida grava numa pasta propria, outputs/<AAAAMMDD_HHMM>_<parque>_RESPONSE_<ini>_<end>/, com
 ## todos os ficheiros com o mesmo sufixo, o settings usado e um run_info -- uma corrida anterior nunca
 ## e' sobrescrita (so' 2 corridas no MESMO minuto partilham a pasta).
-## Le so' curtailments e SCADA (cache em disco, cache/<parque>/; force_reread_cache <- TRUE relê dos brutos).
+## Le so' curtailments e SCADA, da cache em disco (cache/<parque>/) por omissao; force_reread_scada /
+## force_reread_curtailments <- TRUE relêem esse dataset dos ficheiros brutos e regravam a cache (partilhada com
+## os relatorios mensais e anual do mesmo parque).
 ##
 ## Sem R com os dados reais no sandbox onde foi escrito: as funcoes de agregacao e o template estao
 ## testados com dados sinteticos (tests/test_curtailment_response_trend.R).
@@ -54,7 +56,14 @@ source("R/methodology_notes.R")
 source("R/output_paths.R")
 source("R/report.R")
 
+## Leitura dos ficheiros brutos: FALSE (omissao) usa a CACHE em disco (cache/<parque>/*.fst) e NAO ve
+## ficheiros novos na pasta de dados -- depois de descarregar ficheiros novos, pôr TRUE no dataset
+## correspondente (ver run_response_trend_BSH.R / _DGY.R). As flags por dataset seguem force_reread_cache
+## quando nao estao definidas.
 if (!exists("force_reread_cache")) force_reread_cache <- FALSE
+if (!exists("force_reread_curtailments")) force_reread_curtailments <- force_reread_cache
+if (!exists("force_reread_scada")) force_reread_scada <- force_reread_cache
+message(sprintf("Releitura dos brutos: curtailments = %s, SCADA = %s (FALSE = cache em disco).", force_reread_curtailments, force_reread_scada))
 if (!exists("generate_report")) generate_report <- TRUE
 
 get_code_version <- function() {
@@ -89,6 +98,16 @@ databases_dirs <- unique(c(databases_dir, if (exists("databases_dir_alt")) datab
 folder_cache <- file.path("cache", farm_code)
 farm_pattern_arg <- if (exists("farm_pattern")) farm_pattern else NULL
 
+## Protecao: uma releitura sem NENHUM ficheiro encontrado (ex: drive G: nao montada, padrao errado) regravaria a
+## cache VAZIA e apagaria os dados em cache. Se um dataset vai ser relido, tem de haver ficheiros.
+for (chk in list(list(name = "curtailments", flag = force_reread_curtailments, pattern = curtailments_pattern),
+                 list(name = "SCADA", flag = force_reread_scada, pattern = scada_pattern))) {
+  if (isTRUE(chk$flag) && length(list_files_multi_dir(databases_dirs, chk$pattern, farm_pattern_arg)) == 0L) {
+    stop(sprintf("Releitura de %s pedida, mas nao ha' ficheiros '%s' em %s -- confirmar que a pasta esta' acessivel (drive montada?); a cache NAO foi alterada.",
+                 chk$name, chk$pattern, paste(databases_dirs, collapse = "; ")))
+  }
+}
+
 trend_tag <- paste(farm_code, "RESPONSE", format(ini, "%Y%m%d"), format(end, "%Y%m%d"), sep = "_")
 run_stamp <- make_run_stamp()
 folder_output <- incident_output_folder("outputs", run_stamp, trend_tag)
@@ -106,12 +125,12 @@ message(sprintf("Parque %s -- periodo %s a %s -- pasta: %s", farm_code, trend_in
 curtl_dt_unfilt <- reuse_or_load_cache(
   NULL, "curtl_dt_unfilt", file.path(folder_cache, "curtl_dt_unfilt.fst"),
   function() read_curtailments_data(databases_dirs, curtailments_pattern, tz = proj_timezone, farm_pattern = farm_pattern_arg),
-  force_reread = force_reread_cache, tz = proj_timezone
+  force_reread = force_reread_curtailments, tz = proj_timezone
 )
 scada_dt_unfilt <- reuse_or_load_cache(
   NULL, "scada_dt_unfilt", file.path(folder_cache, "scada_dt_unfilt.fst"),
   function() read_scada_data(databases_dirs, scada_pattern, tz = proj_timezone, farm_pattern = farm_pattern_arg),
-  force_reread = force_reread_cache, tz = proj_timezone
+  force_reread = force_reread_scada, tz = proj_timezone
 )
 
 ## filter_ini/filter_end (nao ini/end bare dentro de DT[...]): curtl_dt_unfilt TEM uma coluna "end"
