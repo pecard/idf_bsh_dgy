@@ -28,6 +28,10 @@ trend_end_date <- "2026-11-30"
 ## (0 rpm raramente e' atingido: espera-se muitas ordens sem valor nesse limiar)
 trend_thresholds <- 2
 
+## Limite de tempo (s) para a % de ordens que atingem o limiar: percentagem das ordens avaliadas cujo tempo ate' ao
+## limiar de RPM e' <= este valor (objetivo operacional de paragem). As ordens que nunca atingem o limiar contam como "fora".
+trend_within_sec <- 60
+
 ## Semanas com menos de N ordens que atingiram o valor: pontos ocos nos graficos (media instavel); nao ha'
 ## exclusao de dados. O erro-padrao da media e' sd / sqrt(n): n = 30 da' ~1/5.5 do desvio padrao. No grafico
 ## COMBINADO (centenas de ordens por semana) usa-se um limiar mais alto do que nos paineis POR TURBINA

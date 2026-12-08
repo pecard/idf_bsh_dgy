@@ -162,11 +162,11 @@ tt_dt <- time_to_rpm_thresholds(
 ##
 
 by_th <- function(f) stats::setNames(lapply(trend_thresholds, f), as.character(trend_thresholds))
-weekly_all      <- by_th(function(th) weekly_response_trend(latency_dt, tt_dt, th, FALSE, ini, end, proj_timezone))
-weekly_turbine  <- by_th(function(th) weekly_response_trend(latency_dt, tt_dt, th, TRUE, ini, end, proj_timezone))
-overall         <- by_th(function(th) overall_response_summary(latency_dt, tt_dt, th))
-turbine_overall <- by_th(function(th) turbine_response_summary(latency_dt, tt_dt, th))
-monthly         <- rbindlist(lapply(trend_thresholds, function(th) monthly_response_summary(latency_dt, tt_dt, th, proj_timezone)))
+weekly_all      <- by_th(function(th) weekly_response_trend(latency_dt, tt_dt, th, FALSE, ini, end, proj_timezone, within_sec = trend_within_sec))
+weekly_turbine  <- by_th(function(th) weekly_response_trend(latency_dt, tt_dt, th, TRUE, ini, end, proj_timezone, within_sec = trend_within_sec))
+overall         <- by_th(function(th) overall_response_summary(latency_dt, tt_dt, th, within_sec = trend_within_sec))
+turbine_overall <- by_th(function(th) turbine_response_summary(latency_dt, tt_dt, th, within_sec = trend_within_sec))
+monthly         <- rbindlist(lapply(trend_thresholds, function(th) monthly_response_summary(latency_dt, tt_dt, th, proj_timezone, within_sec = trend_within_sec)))
 
 
 ##
@@ -180,7 +180,22 @@ turbine_latency_plot <- list(w = trend_turbine_plot_width_in, legend = response_
 turbine_shutdown_plots <- by_th(function(th) list(w = trend_turbine_plot_width_in, legend = response_trend_legend_turbine("shutdown", th, trend_min_n_turbine, trend_ci_turbine), p = plot_response_trend_by_turbine(weekly_turbine[[as.character(th)]], "shutdown", th, trend_min_n_turbine, show_ci = trend_ci_turbine),
                                                   h = response_trend_turbine_height(weekly_turbine[[as.character(th)]])))
 
+within_combined_plots <- by_th(function(th) list(p = plot_response_within_combined(weekly_all[[as.character(th)]], trend_within_sec, trend_min_n_combined, show_ci = trend_ci_combined), h = 4.2,
+                                                 legend = response_within_legend_combined(th, trend_within_sec, trend_min_n_combined, trend_ci_combined)))
+within_turbine_plots <- by_th(function(th) list(w = trend_turbine_plot_width_in, legend = response_within_legend_turbine(th, trend_within_sec, trend_min_n_turbine, trend_ci_turbine),
+                                                p = plot_response_within_by_turbine(weekly_turbine[[as.character(th)]], trend_within_sec, trend_min_n_turbine, show_ci = trend_ci_turbine),
+                                                h = response_trend_turbine_height(weekly_turbine[[as.character(th)]])))
+
 for (th in trend_thresholds) {
+  ggsave(out_file(sprintf("response_trend_within%ss_combined_%srpm", trend_within_sec, th), "png"), within_combined_plots[[as.character(th)]]$p, width = 180, height = 110, units = "mm", dpi = 300, bg = "white")
+  ggsave(out_file(sprintf("response_trend_within%ss_combined_%srpm_standalone", trend_within_sec, th), "png"),
+         response_trend_standalone(within_combined_plots[[as.character(th)]]$p, response_within_standalone_text_combined(th, trend_within_sec, trend_min_n_combined, trend_ci_combined)),
+         width = 180, height = 125, units = "mm", dpi = 300, bg = "white")
+  ggsave(out_file(sprintf("response_trend_within%ss_by_turbine_%srpm", trend_within_sec, th), "png"), within_turbine_plots[[as.character(th)]]$p,
+         width = 156, height = 25.4 * within_turbine_plots[[as.character(th)]]$h, units = "mm", dpi = 300, bg = "white", limitsize = FALSE)
+  ggsave(out_file(sprintf("response_trend_within%ss_by_turbine_%srpm_standalone", trend_within_sec, th), "png"),
+         response_trend_standalone(within_turbine_plots[[as.character(th)]]$p, response_within_standalone_text_turbine(th, trend_within_sec, trend_min_n_turbine, trend_ci_turbine)),
+         width = 156, height = 25.4 * within_turbine_plots[[as.character(th)]]$h + 14, units = "mm", dpi = 300, bg = "white", limitsize = FALSE)
   ggsave(out_file(sprintf("response_trend_combined_%srpm", th), "png"), combined_plots[[as.character(th)]]$p,
          width = 180, height = 150, units = "mm", dpi = 300, bg = "white")
   # versao STANDALONE (titulo + notas na imagem, notas em 2 linhas) para partilhar ou colar em apresentacoes
@@ -209,10 +224,10 @@ ggsave(out_file("response_trend_by_turbine_latency", "png"), turbine_latency_plo
 ##
 
 run_info <- data.table(
-  Item = c("Farm", "Analysis period", "Thresholds (rpm)", "Min. orders per week for a stable mean (combined / by turbine)", "Turbines (n)", "Orders in the period (n)",
+  Item = c("Farm", "Analysis period", "Thresholds (rpm)", "Time limit for the share of orders within the limit (s)", "Min. orders per week for a stable mean (combined / by turbine)", "Turbines (n)", "Orders in the period (n)",
            "Farm settings file", "Latency: drop in rotor speed", "RPM at the start: max. gap before the start (s)", "Search window: buffer after the end of the order (s)",
            "Cut-in rpm", "Time zone", "Code version", "Run"),
-  Value = c(farm_code, sprintf("%s to %s", trend_ini_date, trend_end_date), paste(trend_thresholds, collapse = ", "), sprintf("%d / %d", trend_min_n_combined, trend_min_n_turbine),
+  Value = c(farm_code, sprintf("%s to %s", trend_ini_date, trend_end_date), paste(trend_thresholds, collapse = ", "), as.character(trend_within_sec), sprintf("%d / %d", trend_min_n_combined, trend_min_n_turbine),
             as.character(length(turbinas_trend)), as.character(nrow(curtl_scada_dt)), trend_farm_settings_file,
             sprintf("%.0f%%", 100 * curtailment_latency_decline_pct), as.character(curtailment_start_end_gap_sec), as.character(shutdown_time_buffer_sec),
             as.character(curtailment_cutin_rpm), proj_timezone, code_version, run_stamp))
@@ -268,7 +283,7 @@ report_params <- list(
   n_turbines = length(turbinas_trend), turbines_text = paste(turbinas_trend, collapse = ", "),
   overall = overall, monthly = as.data.frame(monthly), weekly = lapply(weekly_all, as.data.frame),
   turbine_overall = lapply(turbine_overall, as.data.frame),
-  combined_plots = combined_plots, turbine_latency_plot = turbine_latency_plot, turbine_shutdown_plots = turbine_shutdown_plots,
+  combined_plots = combined_plots, within_sec = trend_within_sec, within_combined_plots = within_combined_plots, within_turbine_plots = within_turbine_plots, turbine_latency_plot = turbine_latency_plot, turbine_shutdown_plots = turbine_shutdown_plots,
   decline_pct = curtailment_latency_decline_pct, start_end_gap_sec = curtailment_start_end_gap_sec,
   buffer_after_end_sec = shutdown_time_buffer_sec, cutin_rpm = curtailment_cutin_rpm,
   data_sources = data_sources_df,

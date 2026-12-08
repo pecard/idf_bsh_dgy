@@ -104,4 +104,27 @@ stopifnot(identical(sp$labels$title, tc$title), length(strsplit(sp$labels$captio
           grepl("reach 2rpm", tt2$title, fixed = TRUE))
 ggsave(tempfile(fileext = ".png"), sp, width = 180, height = 165, units = "mm")
 ggsave(tempfile(fileext = ".png"), response_trend_standalone(plot_response_trend_by_turbine(btt, "shutdown", 2), tt2), width = 156, height = 150, units = "mm")
+
+## % de ordens dentro do limite de tempo (60 s): denominador = todas as ordens avaliadas (as que nao atingem contam como fora)
+trw <- weekly_response_trend(latency_dt_test, tt_dt_test, 2, FALSE, ini, end, tz, within_sec = 60)
+stopifnot(trw[week_start == as.Date("2026-07-06"), shutdown_n_within] == 2L, trw[week_start == as.Date("2026-07-06"), shutdown_pct_within] == 50,
+          trw[week_start == as.Date("2026-07-13"), shutdown_pct_within] == 100,                       # 60 s: limite inclusivo
+          trw[week_start == as.Date("2026-07-20"), shutdown_n_within] == 0L, is.na(trw[week_start == as.Date("2026-07-20"), shutdown_pct_within]),
+          trw[week_start == as.Date("2026-07-06"), shutdown_pct_ci_low] < 50, trw[week_start == as.Date("2026-07-06"), shutdown_pct_ci_high] > 50,
+          !"shutdown_pct_within" %in% names(tr))                                                      # sem within_sec: colunas nao aparecem
+trwt <- weekly_response_trend(latency_dt_test, tt_dt_test, 2, TRUE, ini, end, tz, within_sec = 60)
+stopifnot(trwt[turbine == "T01" & week_start == as.Date("2026-07-06"), shutdown_pct_within] == round(100 * 2 / 3, 1),
+          trwt[turbine == "T02" & week_start == as.Date("2026-07-06"), shutdown_pct_within] == 0)
+ovw <- overall_response_summary(latency_dt_test, tt_dt_test, 2, within_sec = 60)
+stopifnot(ovw$shutdown_n_within == 3L, ovw$shutdown_pct_within == 60)                                 # 3 de 5 ordens
+tsw <- turbine_response_summary(latency_dt_test, tt_dt_test, 2, within_sec = 60); mow <- monthly_response_summary(latency_dt_test, tt_dt_test, 2, tz, within_sec = 60)
+stopifnot(tsw[turbine == "T01", shutdown_pct_within] == 75, mow$shutdown_pct_within == 60)
+ew <- weekly_response_trend(empty_l <- latency_dt_test[0], tt_dt_test[0], 2, FALSE, ini, end, tz, within_sec = 60)
+stopifnot(all(is.na(ew$shutdown_pct_within)))
+ggsave(tempfile(fileext = ".png"), plot_response_within_combined(trw, 60, 30), width = 8, height = 5)
+ggsave(tempfile(fileext = ".png"), plot_response_within_by_turbine(trwt, 60, 5), width = 8, height = 4)
+ggsave(tempfile(fileext = ".png"), plot_response_within_combined(ew, 60, 30), width = 8, height = 5)   # sem dados: nao falha
+lwc <- response_within_legend_combined(2, 60, 30, TRUE); lwt <- response_within_legend_turbine(2, 60, 5, FALSE)
+stopifnot(grepl("within 60 s", lwc), grepl("Wilson", lwc), !grepl("Wilson", lwt), grepl("not within the limit", lwt),
+          grepl("within 60 s", response_within_standalone_text_combined(2, 60)$title))
 cat("test_curtailment_response_trend OK\n")

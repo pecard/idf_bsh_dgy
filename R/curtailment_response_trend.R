@@ -73,13 +73,38 @@ response_week_grid <- function(ini, end, tz) {
   out[]
 }
 
+## Intervalo de Wilson (95%) de uma proporcao k/n, em % (melhor do que o de Wald com n pequeno ou proporcao perto de 0/100)
+.wilson_pct <- function(k, n, z = 1.96) {
+  if (is.na(n) || n == 0L) return(c(NA_real_, NA_real_))
+  p <- k / n; d <- 1 + z^2 / n
+  h <- z * sqrt(p * (1 - p) / n + z^2 / (4 * n^2)) / d
+  round(100 * pmax(0, pmin(1, c((p + z^2 / (2 * n)) / d - h, (p + z^2 / (2 * n)) / d + h))), 1)
+}
+
+## % de ordens que atingem o limiar em ate' within_sec segundos (tempo ate' ao limiar <= within_sec). Denominador: TODAS as
+## ordens avaliadas (eligible), incluindo as que nunca atingiram o limiar (contam como "fora"). x: value (NA = nao atingido),
+## eligible, e as colunas de `by`. Devolve by + shutdown_n_within, shutdown_pct_within, shutdown_pct_ci_low, shutdown_pct_ci_high.
+.within_by <- function(x, by, within_sec) {
+  cols <- c("shutdown_n_within", "shutdown_pct_within", "shutdown_pct_ci_low", "shutdown_pct_ci_high")
+  if (nrow(x) == 0L) {
+    e <- x[0L, by, with = FALSE]
+    e[, (cols) := list(integer(), numeric(), numeric(), numeric())]
+    return(e[])
+  }
+  out <- x[, {
+    n <- sum(eligible); k <- sum(eligible & !is.na(value) & value <= within_sec); ci <- .wilson_pct(k, n)
+    list(shutdown_n_within = k, shutdown_pct_within = if (n > 0L) round(100 * k / n, 1) else NA_real_, shutdown_pct_ci_low = ci[1L], shutdown_pct_ci_high = ci[2L])
+  }, by = by]
+  out[]
+}
+
 ## Tendencia semanal da latencia e do tempo ate' ao limiar `threshold` (rpm).
 ##   latency_dt, tt_dt: ver acima. by_turbine = FALSE: todas as turbinas em conjunto; TRUE: por turbina.
 ##   ini, end: janela da analise (POSIXct); tz: fuso do parque.
 ## Semanas sem ordens ficam com n = 0 e medias NA (a linha do grafico quebra, nao assume zero).
 ## Colunas: week_start, week_end, is_partial, days_in_window, [turbine,] n_orders (todas as ordens da
 ## semana), latency_*, shutdown_* (prefixos), threshold.
-weekly_response_trend <- function(latency_dt, tt_dt, threshold = 2, by_turbine = FALSE, ini, end, tz) {
+weekly_response_trend <- function(latency_dt, tt_dt, threshold = 2, by_turbine = FALSE, ini, end, tz, within_sec = NULL) {
   lat <- data.table::as.data.table(latency_dt)
   th <- threshold
   tt <- data.table::as.data.table(tt_dt)[threshold == th]
@@ -99,7 +124,8 @@ weekly_response_trend <- function(latency_dt, tt_dt, threshold = 2, by_turbine =
   out <- merge(full, n_orders, by = by, all.x = TRUE)
   out <- merge(out, .summarise_trend_measure(lat_x, by_turbine, "latency"), by = by, all.x = TRUE)
   out <- merge(out, .summarise_trend_measure(tt_x, by_turbine, "shutdown"), by = by, all.x = TRUE)
-  for (col in c("n_orders", grep("_n_(eligible|reached)$", names(out), value = TRUE))) {
+  if (!is.null(within_sec)) out <- merge(out, .within_by(tt_x, by, within_sec), by = by, all.x = TRUE)
+  for (col in c("n_orders", grep("_n_(eligible|reached|within)$", names(out), value = TRUE))) {
     data.table::set(out, which(is.na(out[[col]])), col, 0L)
   }
   out <- merge(grid, out, by = "week_start")
@@ -111,7 +137,7 @@ weekly_response_trend <- function(latency_dt, tt_dt, threshold = 2, by_turbine =
 }
 
 ## Resumo por MES de calendario (todas as turbinas), no mesmo universo e com as mesmas medidas.
-monthly_response_summary <- function(latency_dt, tt_dt, threshold = 2, tz) {
+monthly_response_summary <- function(latency_dt, tt_dt, threshold = 2, tz, within_sec = NULL) {
   lat <- data.table::as.data.table(latency_dt)
   th <- threshold
   tt <- data.table::as.data.table(tt_dt)[threshold == th]
@@ -122,6 +148,7 @@ monthly_response_summary <- function(latency_dt, tt_dt, threshold = 2, tz) {
   n_o <- if (nrow(lat) == 0L) data.table::data.table(week_start = character(), n_orders = integer()) else lat[, .(n_orders = .N), by = .(week_start = mon(start))]
   out <- merge(n_o, .summarise_trend_measure(lat_x, FALSE, "latency"), by = "week_start", all = TRUE)
   out <- merge(out, .summarise_trend_measure(tt_x, FALSE, "shutdown"), by = "week_start", all = TRUE)
+  if (!is.null(within_sec)) out <- merge(out, .within_by(tt_x, "week_start", within_sec), by = "week_start", all.x = TRUE)
   data.table::setnames(out, "week_start", "month")
   out[, threshold := th]
   data.table::setorder(out, month)
@@ -129,7 +156,7 @@ monthly_response_summary <- function(latency_dt, tt_dt, threshold = 2, tz) {
 }
 
 ## Resumo do periodo todo (todas as turbinas): n.o de ordens e medidas
-overall_response_summary <- function(latency_dt, tt_dt, threshold = 2) {
+overall_response_summary <- function(latency_dt, tt_dt, threshold = 2, within_sec = NULL) {
   lat <- data.table::as.data.table(latency_dt)
   th <- threshold
   tt <- data.table::as.data.table(tt_dt)[threshold == th]
@@ -142,11 +169,15 @@ overall_response_summary <- function(latency_dt, tt_dt, threshold = 2) {
     z
   }
   out <- cbind(data.table::data.table(n_orders = nrow(lat), threshold = th), one(l, "latency"), one(s, "shutdown"))
+  if (!is.null(within_sec)) {
+    w <- .within_by(tt[, .(turbine, g = rep(1L, .N), value = time_to_threshold_sec, eligible = TRUE)], "g", within_sec)
+    out <- if (nrow(w) > 0L) cbind(out, w[, -"g"]) else cbind(out, data.table::data.table(shutdown_n_within = 0L, shutdown_pct_within = NA_real_, shutdown_pct_ci_low = NA_real_, shutdown_pct_ci_high = NA_real_))
+  }
   out[]
 }
 
 ## Resumo por TURBINA do periodo todo (mesmo universo e medidas)
-turbine_response_summary <- function(latency_dt, tt_dt, threshold = 2) {
+turbine_response_summary <- function(latency_dt, tt_dt, threshold = 2, within_sec = NULL) {
   lat <- data.table::as.data.table(latency_dt)
   th <- threshold
   tt <- data.table::as.data.table(tt_dt)[threshold == th]
@@ -160,6 +191,7 @@ turbine_response_summary <- function(latency_dt, tt_dt, threshold = 2) {
     out[, c("shutdown_n_eligible", "shutdown_n_reached") := list(0L, 0L)]
     out[, c("shutdown_mean_sec", "shutdown_median_sec", "shutdown_sd_sec", "shutdown_ci_low_sec", "shutdown_ci_high_sec") := list(NA_real_, NA_real_, NA_real_, NA_real_, NA_real_)]
   } else merge(out, s[, -"week_start"], by = "turbine", all.x = TRUE)
+  if (!is.null(within_sec)) out <- merge(out, .within_by(tt[, .(turbine, value = time_to_threshold_sec, eligible = TRUE)], "turbine", within_sec), by = "turbine", all.x = TRUE)
   out[, threshold := th]
   data.table::setorder(out, turbine)
   out[]
@@ -225,6 +257,68 @@ plot_response_trend_by_turbine <- function(trend_turbine, measure = c("latency",
     ggplot2::scale_y_continuous(limits = c(0, NA), expand = ggplot2::expansion(mult = c(0, 0.08))) +
     ggplot2::labs(x = "Week starting (Monday)", y = "Seconds") +
     .trend_theme()
+}
+
+## % de ordens que atingem o limiar em ate' within_sec: COMBINADO (painel da % semanal com banda de Wilson + painel de ordens)
+## e POR TURBINA. Pontos ocos = semanas com menos de min_n ordens avaliadas.
+plot_response_within_combined <- function(trend, within_sec = 60, min_n = 30, date_breaks = "2 weeks", show_ci = TRUE) {
+  t <- data.table::copy(trend)
+  lab_p <- sprintf("Within %d s (%%)", as.integer(within_sec)); lab_n <- "Orders (n)"
+  d <- data.table::data.table(week_start = t$week_start, panel = factor(lab_p, levels = c(lab_p, lab_n)), value = t$shutdown_pct_within,
+                              lo = t$shutdown_pct_ci_low, hi = t$shutdown_pct_ci_high, n = t$shutdown_n_eligible)
+  d[, stable := !is.na(n) & n >= min_n]
+  n_d <- data.table::data.table(week_start = t$week_start, panel = factor(lab_n, levels = levels(d$panel)), value = t$n_orders, partial = t$is_partial)
+  ggplot2::ggplot(d, ggplot2::aes(x = week_start, y = value)) +
+    ggplot2::geom_col(data = n_d, ggplot2::aes(alpha = partial), width = 5, fill = "#9DB4D0") +
+    {if (show_ci) ggplot2::geom_ribbon(data = d[!is.na(lo) & !is.na(hi)], ggplot2::aes(ymin = lo, ymax = hi, group = 1), fill = "#4C72B0", alpha = 0.22, colour = NA)} +
+    ggplot2::geom_line(data = d[!is.na(value)], colour = "#4C72B0", linewidth = 0.5) +
+    ggplot2::geom_point(data = d[!is.na(value)], ggplot2::aes(shape = stable), colour = "#2B5C8A", size = 1.8, fill = "white") +
+    ggplot2::scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), labels = c(`TRUE` = sprintf("%d or more orders", min_n), `FALSE` = sprintf("fewer than %d orders", min_n)), name = NULL) +
+    ggplot2::scale_alpha_manual(values = c(`FALSE` = 1, `TRUE` = 0.45), guide = "none") +
+    ggplot2::facet_grid(panel ~ ., scales = "free_y", switch = "y") +
+    ggplot2::scale_x_date(date_breaks = date_breaks, date_labels = "%d %b", expand = c(0.01, 0)) +
+    ggplot2::labs(x = "Week starting (Monday)", y = NULL) +
+    .trend_theme() + ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90, hjust = 0.5))
+}
+
+plot_response_within_by_turbine <- function(trend_turbine, within_sec = 60, min_n = 5, ncol = 4, date_breaks = "1 month", show_ci = FALSE) {
+  d <- data.table::copy(trend_turbine)
+  d[, `:=`(value = shutdown_pct_within, n = shutdown_n_eligible, lo = shutdown_pct_ci_low, hi = shutdown_pct_ci_high)]
+  d[, stable := !is.na(n) & n >= min_n]
+  ggplot2::ggplot(d[!is.na(value)], ggplot2::aes(x = week_start, y = value)) +
+    {if (show_ci) ggplot2::geom_ribbon(data = d[!is.na(lo) & !is.na(hi)], ggplot2::aes(ymin = lo, ymax = hi, group = 1), fill = "#4C72B0", alpha = 0.2, colour = NA)} +
+    ggplot2::geom_line(colour = "#4C72B0", linewidth = 0.4) +
+    ggplot2::geom_point(ggplot2::aes(shape = stable), colour = "#2B5C8A", size = 1.4, fill = "white") +
+    ggplot2::scale_shape_manual(values = c(`TRUE` = 16, `FALSE` = 1), labels = c(`TRUE` = sprintf("%d or more orders", min_n), `FALSE` = sprintf("fewer than %d orders", min_n)), name = NULL) +
+    ggplot2::facet_wrap(~ turbine, ncol = ncol) +
+    ggplot2::scale_x_date(date_breaks = date_breaks, date_labels = "%b", expand = c(0.02, 0)) +
+    ggplot2::scale_y_continuous(limits = c(0, 100), expand = ggplot2::expansion(mult = c(0, 0.04))) +
+    ggplot2::labs(x = "Week starting (Monday)", y = sprintf("Orders within %d s (%%)", as.integer(within_sec))) +
+    .trend_theme()
+}
+
+response_within_legend_combined <- function(threshold = 2, within_sec = 60, min_n = 30, show_ci = TRUE) {
+  paste0(sprintf("Weekly percentage of the orders (all turbines) that reached %srpm within %d s of the order start, and number of orders per week (weeks start on Monday). ", threshold, as.integer(within_sec)),
+         "Orders that never reached the value count as not within the limit. Lighter bars: partial weeks. Hollow points: weeks with fewer than ", min_n, " orders, unstable percentages.",
+         if (show_ci) " Band: 95% Wilson confidence interval of the weekly percentage." else "")
+}
+
+response_within_legend_turbine <- function(threshold = 2, within_sec = 60, min_n = 5, show_ci = FALSE) {
+  paste0(sprintf("Weekly percentage of the orders that reached %srpm within %d s of the order start, by turbine.", threshold, as.integer(within_sec)),
+         " Orders that never reached the value count as not within the limit. Same y scale in all panels. Hollow points: weeks with fewer than ", min_n, " orders. Weeks without orders are not drawn.",
+         if (show_ci) " Band: 95% Wilson confidence interval of the weekly percentage." else "")
+}
+
+response_within_standalone_text_combined <- function(threshold = 2, within_sec = 60, min_n = 30, show_ci = TRUE) {
+  list(title = sprintf("Weekly share of curtailment orders reaching %srpm within %d s (all turbines)", threshold, as.integer(within_sec)),
+       notes = paste0("Orders that never reached the value count as not within the limit. Lighter bars: partial weeks. Hollow points: weeks with fewer than ", min_n, " orders, unstable percentages.",
+                      if (show_ci) " Band: 95% Wilson confidence interval of the weekly percentage." else ""))
+}
+
+response_within_standalone_text_turbine <- function(threshold = 2, within_sec = 60, min_n = 5, show_ci = FALSE) {
+  list(title = sprintf("Weekly share of orders reaching %srpm within %d s, by turbine (%%)", threshold, as.integer(within_sec)),
+       notes = paste0("Orders that never reached the value count as not within the limit. Same y scale in all panels. Hollow points: weeks with fewer than ", min_n, " orders. Weeks without orders are not drawn.",
+                      if (show_ci) " Band: 95% Wilson confidence interval of the weekly percentage." else ""))
 }
 
 ## Altura sugerida (polegadas) para o grafico por turbina
