@@ -32,6 +32,11 @@
 ##
 
 
+## TRUE se o ficheiro de cache existente tem pelo menos 1 linha (le so' a 1.a)
+cache_has_rows <- function(cache_file) {
+  tryCatch(nrow(fst::read_fst(cache_file, from = 1L, to = 1L)) > 0L, error = function(e) FALSE)
+}
+
 load_or_read_cache <- function(cache_file, read_fn, force_reread = FALSE, tz = NULL) {
 
   if (!force_reread && file.exists(cache_file)) {
@@ -62,6 +67,17 @@ load_or_read_cache <- function(cache_file, read_fn, force_reread = FALSE, tz = N
       cache_file
     ))
     dt <- data.table::data.table()
+  }
+
+  # PROTECAO: uma releitura que nao devolve linhas NAO substitui uma cache existente com dados (ex: drive de dados nao
+  # montada, padrao ou filtro de parque errado, pasta vazia) -- regravar vazio apagaria silenciosamente os dados em
+  # cache e a causa so' se veria nos relatorios. Pede-se a correcao do problema e a cache fica intacta. Sem cache
+  # anterior (ou ja vazia), grava-se a cache vazia como antes (gap genuino de dados).
+  if (nrow(dt) == 0L && file.exists(cache_file) && cache_has_rows(cache_file)) {
+    stop(sprintf(paste0("load_or_read_cache: a releitura de '%s' nao devolveu nenhuma linha, mas a cache existente tem dados. ",
+                        "A cache NAO foi alterada. Confirmar que a pasta de dados esta' acessivel (drive montada?) e que o padrao/filtro de parque ",
+                        "encontra ficheiros; para apagar mesmo a cache, remover o ficheiro '%s' primeiro."),
+                 cache_file, cache_file), call. = FALSE)
   }
 
   dir.create(dirname(cache_file), showWarnings = FALSE, recursive = TRUE)

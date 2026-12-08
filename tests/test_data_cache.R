@@ -10,6 +10,7 @@
 ## Depende de: data.table, fst
 ##
 
+library(data.table)
 source("R/data_cache.R")
 
 cache_file <- file.path(tempdir(), "test_data_cache.fst")
@@ -101,3 +102,21 @@ cat(sprintf("Instante preservado (mesmo valor absoluto, so a etiqueta e' que se 
 
 file.remove(cache_file_tz)
 cat("\n(ficheiro de teste removido)\n")
+
+## PROTECAO: releitura que devolve 0 linhas NAO apaga uma cache existente com dados
+cache_prot <- file.path(tempdir(), "test_data_cache_prot.fst")
+if (file.exists(cache_prot)) file.remove(cache_prot)
+load_or_read_cache(cache_prot, function() data.table(id = 1:3), force_reread = FALSE)
+err_prot <- tryCatch({ load_or_read_cache(cache_prot, function() NULL, force_reread = TRUE); NULL }, error = function(e) conditionMessage(e))
+stopifnot(!is.null(err_prot), grepl("NAO foi alterada", err_prot), nrow(fst::read_fst(cache_prot)) == 3L)
+err_prot2 <- tryCatch({ load_or_read_cache(cache_prot, function() data.table(id = integer()), force_reread = TRUE); NULL }, error = function(e) conditionMessage(e))
+stopifnot(!is.null(err_prot2), nrow(fst::read_fst(cache_prot)) == 3L)
+## sem cache anterior: grava vazia como antes (gap genuino); com cache ja vazia tambem
+cache_prot2 <- file.path(tempdir(), "test_data_cache_prot2.fst"); if (file.exists(cache_prot2)) file.remove(cache_prot2)
+stopifnot(nrow(suppressMessages(load_or_read_cache(cache_prot2, function() NULL, force_reread = FALSE))) == 0L,
+          nrow(suppressMessages(load_or_read_cache(cache_prot2, function() NULL, force_reread = TRUE))) == 0L)
+## releitura com dados novos substitui normalmente
+load_or_read_cache(cache_prot, function() data.table(id = 1:5), force_reread = TRUE)
+stopifnot(nrow(fst::read_fst(cache_prot)) == 5L)
+file.remove(cache_prot, cache_prot2)
+cat("\nProtecao contra cache vazia -- OK\n")
