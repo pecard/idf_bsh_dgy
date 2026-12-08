@@ -28,7 +28,7 @@
 
 monthly_settings_file <- "monthlyReportSettings_BSH.R"
 
-report_month <- "2026-11"
+report_month <- "2026-07"
 
 ## Deixar FALSE na maioria das corridas -- so' mudar para TRUE na 1a corrida
 ## a seguir a descarregar dados novos (ex: SCADA de turbinas recem-
