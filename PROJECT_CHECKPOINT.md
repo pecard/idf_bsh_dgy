@@ -135,3 +135,4 @@ Ficheiros gerados em `/tmp/` (ex: relatório Word `build_report_en.js`, matriz d
 
 ## 2026-12 -- diagnostico de cobertura dos dados brutos (tendencia de resposta)
 - check_response_trend_data.R + R/data_file_coverage.R: por ficheiro (SCADA csv, Curtailments xlsx) mostra conteudo (1.o/ultimo instante, dias), bandeiras (erro, vazio, ignorado por n.o de colunas, fora do periodo, datas do conteudo != nome) e compara por mes ficheiros vs cache. Teste: tests/test_data_file_coverage.R.
+- check_response_trend_data.R: tabela e mapas de calor por turbina x mes (dias SCADA com dados; ordens com RPM fiavel no start = "join" com o SCADA), lista turbinas das ordens sem correspondencia no SCADA e ReadingName disponiveis.

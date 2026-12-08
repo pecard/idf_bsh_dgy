@@ -30,6 +30,7 @@ if (!dir.exists(folder_input) || !dir.exists("R")) stop("Working directory nao e
 
 source("R/write_utils.R"); source("R/read_utils.R"); source("R/data_cache.R")
 source("R/monthly_report_utils.R"); source("R/monthly_data_check.R"); source("R/data_file_coverage.R")
+source("R/curtailment_response.R"); source("R/curtailment_response_latency.R")
 
 source(file.path(folder_input, "responseTrendSettings.R"))
 report_month <- format(as.Date(trend_ini_date), "%Y-%m")          # so' para carregar o settings mensal
@@ -105,5 +106,36 @@ if (nrow(files_tbl) > 0L) {
   dir.create("outputs", showWarnings = FALSE)
   ggsave(file.path("outputs", sprintf("response_trend_data_check_%s_%s.png", trend_farm, run_stamp)), p, width = 10, height = 2 + 0.16 * nrow(g), dpi = 200, limitsize = FALSE)
 }
-write_xlsx_local(list(Files = files_tbl, By_month = month_tbl), file.path("outputs", sprintf("response_trend_data_check_%s_%s.xlsx", trend_farm, run_stamp)))
+
+##
+## Por TURBINA e MES (cache): cobertura SCADA e "join" das ordens com o SCADA
+##   - SCADA: dias com dados / intervalo mediano entre leituras RPM -- mostra buracos por turbina (IDF/turbina offline ou ficheiro em falta);
+##   - ordens: quantas tem leitura RPM fiavel no start (<= curtailment_start_end_gap_sec antes) -- as que nao tem ficam "no_data" e
+##     NAO entram na tendencia. Um mes com 0% aqui = sem join (nomes de turbina diferentes, SCADA sem RPM ou amostragem esparsa).
+##
+cache_scada <- file.path(folder_cache, "scada_dt_unfilt.fst"); cache_curtl <- file.path(folder_cache, "curtl_dt_unfilt.fst")
+if (file.exists(cache_scada) && file.exists(cache_curtl)) {
+  scada_c <- as.data.table(load_or_read_cache(cache_scada, function() NULL, force_reread = FALSE, tz = proj_timezone))
+  curtl_c <- as.data.table(load_or_read_cache(cache_curtl, function() NULL, force_reread = FALSE, tz = proj_timezone))
+  turbs <- resolve_turbinas_scada(turbinas_scada, scada_c)
+  cat("\nReadingName no SCADA em cache: ", paste(sort(unique(scada_c$readingname)), collapse = ", "), "\n", sep = "")
+  um <- unmatched_turbine_names(curtl_c$turbine, scada_c$turbinelabel)
+  if (length(um)) cat("Turbinas nas ordens SEM correspondencia no SCADA (nenhum join possivel): ", paste(um, collapse = ", "), "\n", sep = "")
+  cov_tm <- scada_turbine_month_coverage(scada_c, turbs, months, proj_timezone)
+  cu <- curtl_c[turbine %in% turbs & start >= ini & start <= end]
+  lat <- time_to_first_decline(cu, scada_c, decline_pct_threshold = curtailment_latency_decline_pct,
+                               start_end_gap_sec = curtailment_start_end_gap_sec, buffer_after_end_sec = shutdown_time_buffer_sec, cutin_rpm = curtailment_cutin_rpm)
+  join_tm <- curtailment_join_by_turbine_month(lat, proj_timezone)
+  cat("\n--- SCADA by turbine and month ---\n"); print(cov_tm, nrows = 200)
+  cat("\n--- Curtailment orders joined with SCADA, by turbine and month ---\n"); print(join_tm, nrows = 200)
+  cov_tm[, label := sprintf("%d d", days_with_data)]
+  join_tm[, label := sprintf("%d/%d", matched_start_rpm, orders)]
+  ph <- plot_turbine_month_heatmap(cov_tm, "pct_days", "label", sprintf("%s: SCADA days with data per turbine and month", trend_farm), "% days")
+  pj <- plot_turbine_month_heatmap(join_tm, "pct_matched", "label", sprintf("%s: orders with a reliable start RPM (matched/orders)", trend_farm), "% matched")
+  hh <- 1.5 + 0.28 * length(turbs)
+  ggsave(file.path("outputs", sprintf("response_trend_data_check_scada_turbine_month_%s_%s.png", trend_farm, run_stamp)), ph, width = 8, height = hh, dpi = 200, bg = "white")
+  ggsave(file.path("outputs", sprintf("response_trend_data_check_join_turbine_month_%s_%s.png", trend_farm, run_stamp)), pj, width = 8, height = hh, dpi = 200, bg = "white")
+  files_extra <- list(SCADA_by_turbine_month = cov_tm[, label := NULL], Orders_join_by_turbine_month = join_tm[, label := NULL])
+} else files_extra <- list()
+write_xlsx_local(c(list(Files = files_tbl, By_month = month_tbl), files_extra), file.path("outputs", sprintf("response_trend_data_check_%s_%s.xlsx", trend_farm, run_stamp)))
 message("Gravado em outputs/: response_trend_data_check_", trend_farm, "_", run_stamp, ".xlsx / .png")

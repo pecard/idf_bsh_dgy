@@ -86,3 +86,50 @@ loaded_times <- function(tbl) {
   if (!any(ok)) return(as.POSIXct(character(), tz = "UTC"))
   do.call(c, unname(tm[tbl$file[ok]]))
 }
+
+
+## ---- Cobertura por TURBINA e MES (SCADA) e taxa de "join" das ordens de curtailment ----
+
+## Por turbina x mes: linhas, linhas RPM, dias com dados, % de dias e intervalo mediano entre leituras RPM (s).
+## scada_dt: data.table com turbinelabel, datetime (POSIXct), readingname, value. turbines: todas as turbinas a mostrar
+## (as sem nenhum dado ficam com 0 linhas em vez de ausentes).
+scada_turbine_month_coverage <- function(scada_dt, turbines, months, tz) {
+  s <- data.table::as.data.table(scada_dt)
+  grid <- data.table::CJ(turbine = turbines, month = months, sorted = FALSE)
+  res <- lapply(seq_len(nrow(grid)), function(i) {
+    b <- month_bounds(grid$month[i], tz)
+    x <- s[turbinelabel == grid$turbine[i] & datetime >= b$ini & datetime <= b$end]
+    r <- x[readingname == "RPM"]
+    dim <- as.integer(as.Date(b$end, tz = tz) - as.Date(b$ini, tz = tz)) + 1L
+    dw <- if (nrow(x)) data.table::uniqueN(as.Date(x$datetime, tz = tz)) else 0L
+    gap <- if (nrow(r) > 1L) stats::median(as.numeric(diff(sort(r$datetime)), units = "secs")) else NA_real_
+    data.table::data.table(turbine = grid$turbine[i], month = grid$month[i], rows = nrow(x), rpm_rows = nrow(r),
+                           days_with_data = dw, days_in_month = dim, pct_days = round(100 * dw / dim, 1), median_rpm_gap_sec = gap)
+  })
+  data.table::rbindlist(res)
+}
+
+## Por turbina x mes: ordens, ordens com leitura RPM fiavel no start ("join" com o SCADA), abaixo do cut-in,
+## com latencia calculada. latency_dt: saida de time_to_first_decline().
+## Turbinas das ordens que nao existem no SCADA aparecem com n_matched = 0 (ver unmatched_turbine_names()).
+curtailment_join_by_turbine_month <- function(latency_dt, tz) {
+  x <- data.table::as.data.table(latency_dt)
+  if (nrow(x) == 0L) return(data.table::data.table(turbine = character(), month = character(), orders = integer(), matched_start_rpm = integer(),
+                                                   pct_matched = numeric(), below_cutin = integer(), with_latency = integer()))
+  x[, month := format(start, "%Y-%m", tz = tz)]
+  x[, .(orders = .N, matched_start_rpm = sum(!no_data), pct_matched = round(100 * mean(!no_data), 1),
+        below_cutin = sum(below_cutin %in% TRUE), with_latency = sum(!is.na(latency_sec))), by = .(turbine, month)][order(turbine, month)]
+}
+
+## Nomes de turbina nas ordens que nao existem no SCADA (impede qualquer join)
+unmatched_turbine_names <- function(curtl_turbines, scada_turbines) setdiff(unique(curtl_turbines), unique(scada_turbines))
+
+## Mapa de calor turbina x mes (fill = pct); label = texto em cada celula
+plot_turbine_month_heatmap <- function(tbl, value_col, label_col, title, fill_lab) {
+  ggplot2::ggplot(tbl, ggplot2::aes(x = month, y = turbine, fill = .data[[value_col]])) +
+    ggplot2::geom_tile(colour = "white") +
+    ggplot2::geom_text(ggplot2::aes(label = .data[[label_col]]), size = 2.6) +
+    ggplot2::scale_fill_gradient(low = "#f4c7bd", high = "#9fd3a7", limits = c(0, 100), na.value = "grey85") +
+    ggplot2::labs(x = NULL, y = NULL, fill = fill_lab, title = title) +
+    ggplot2::theme_minimal(base_size = 9)
+}
