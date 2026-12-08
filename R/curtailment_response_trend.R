@@ -175,8 +175,7 @@ turbine_response_summary <- function(latency_dt, tt_dt, threshold = 2) {
 ## tempo ate' ao limiar, e n.o de ordens avaliadas. show_ci = TRUE: banda do intervalo de confianca de 95%
 ## da media semanal (t de Student, ordens tratadas como independentes -- ordens do mesmo evento/dia sao
 ## correlacionadas, por isso a banda e' otimista; limite inferior cortado em 0 s so' no desenho).
-## Pontos ocos = semanas com menos de min_n ordens atingidas (media instavel); a linha tracejada e' um
-## alisamento LOESS so' das semanas com n >= min_n (se houver pelo menos 6).
+## Pontos ocos = semanas com menos de min_n ordens atingidas (media instavel). Sem alisamento: so' a linha descritiva.
 plot_response_trend_combined <- function(trend, threshold = 2, min_n = 30, date_breaks = "2 weeks", show_ci = TRUE) {
   t <- data.table::copy(trend)
   mk <- function(prefix, label) {
@@ -203,14 +202,6 @@ plot_response_trend_combined <- function(trend, threshold = 2, min_n = 30, date_
     ggplot2::scale_x_date(date_breaks = date_breaks, date_labels = "%d %b", expand = c(0.01, 0)) +
     ggplot2::labs(x = "Week starting (Monday)", y = NULL) +
     .trend_theme() + ggplot2::theme(strip.placement = "outside", strip.text.y.left = ggplot2::element_text(angle = 90, hjust = 0.5))
-  sm <- d[stable == TRUE]
-  for (pn in levels(d$panel)[1:2]) {
-    s <- sm[panel == pn]
-    if (nrow(s) >= 6L) {
-      p <- p + ggplot2::geom_smooth(data = s, method = "loess", formula = y ~ x, se = FALSE, linetype = "dashed",
-                                    colour = "#C44E52", linewidth = 0.5, span = 0.8)
-    }
-  }
   p
 }
 
@@ -248,7 +239,7 @@ response_trend_turbine_height <- function(trend_turbine, ncol = 4, per_row = 1.4
 response_trend_legend_combined <- function(threshold = 2, min_n = 30, show_ci = TRUE) {
   paste0("Weekly evolution of the response to curtailments (all turbines): mean latency, mean shutdown time (time to reach ", threshold,
          "rpm) and number of orders per week (weeks start on Monday). Lighter bars: partial weeks. Hollow points: weeks with fewer than ", min_n,
-         " orders, unstable means. Dashed line: LOESS smoother of the weeks with ", min_n, " or more orders.",
+         " orders, unstable means.",
          if (show_ci) " Band: 95% confidence interval of the weekly mean." else "")
 }
 
@@ -277,8 +268,7 @@ wrap_two_lines <- function(txt) {
 
 response_trend_standalone_text_combined <- function(threshold = 2, min_n = 30, show_ci = TRUE) {
   list(title = "Weekly evolution of the response to curtailments (all turbines)",
-       notes = paste0("Lighter bars: partial weeks. Hollow points: weeks with fewer than ", min_n, " orders, unstable means. ",
-                      "Dashed line: LOESS smoother of the weeks with ", min_n, " or more orders.",
+       notes = paste0("Lighter bars: partial weeks. Hollow points: weeks with fewer than ", min_n, " orders, unstable means.",
                       if (show_ci) " Band: 95% confidence interval of the weekly mean." else ""))
 }
 
