@@ -128,3 +128,11 @@ lwc <- response_within_legend_combined(2, 60, 30, TRUE); lwt <- response_within_
 stopifnot(grepl("within 60 s", lwc), grepl("Wilson", lwc), !grepl("Wilson", lwt), grepl("not within the limit", lwt),
           grepl("within 60 s", response_within_standalone_text_combined(2, 60)$title))
 cat("test_curtailment_response_trend OK\n")
+## regressao: todo parametro passado ao relatorio por run_response_trend.R tem de estar declarado no YAML do template
+## (erro real: 'render params not declared in YAML: within_sec, ...')
+rp_expr <- Filter(function(e) is.call(e) && identical(e[[1L]], as.name("<-")) && identical(e[[2L]], as.name("report_params")), parse("run_response_trend.R"))
+stopifnot(length(rp_expr) == 1L)
+passed <- names(as.list(rp_expr[[1L]][[3L]]))[-1L]
+yaml_params <- names(yaml::yaml.load(strsplit(paste(readLines("report/response_trend_report_template.rmd"), collapse = "\n"), "\n---\n")[[1L]][1L] |> sub(pattern = "^---\n", replacement = ""))$params)
+stopifnot(length(setdiff(passed, yaml_params)) == 0L)
+cat("report params OK\n")

@@ -24,6 +24,9 @@ params:
   combined_plots: !r NULL
   turbine_latency_plot: !r NULL
   turbine_shutdown_plots: !r NULL
+  within_sec: !r NULL
+  within_combined_plots: !r NULL
+  within_turbine_plots: !r NULL
   decline_pct: !r NULL
   start_end_gap_sec: !r NULL
   buffer_after_end_sec: !r NULL
