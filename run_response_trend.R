@@ -14,7 +14,8 @@
 ## os do settings MENSAL do parque (mesmos valores dos relatorios mensais); periodo e limiares:
 ## inputs/responseTrendSettings.R.
 ##
-## Uso: dar Source a run_response_trend_BSH.R ou run_response_trend_DGY.R (definem o parque).
+## Uso: editar inputs/responseTrendSettings.R (parque BSH/DGY, periodo, limiares, releitura dos brutos) e dar Source a
+## ESTE ficheiro (source("run_response_trend.R")). Sao so' 2 ficheiros: este e o settings.
 ## Cada corrida grava numa pasta propria, outputs/<AAAAMMDD_HHMM>_<parque>_RESPONSE_<ini>_<end>/, com
 ## todos os ficheiros com o mesmo sufixo, o settings usado e um run_info -- uma corrida anterior nunca
 ## e' sobrescrita (so' 2 corridas no MESMO minuto partilham a pasta).
@@ -56,14 +57,6 @@ source("R/methodology_notes.R")
 source("R/output_paths.R")
 source("R/report.R")
 
-## Leitura dos ficheiros brutos: FALSE (omissao) usa a CACHE em disco (cache/<parque>/*.fst) e NAO ve
-## ficheiros novos na pasta de dados -- depois de descarregar ficheiros novos, pôr TRUE no dataset
-## correspondente (ver run_response_trend_BSH.R / _DGY.R). As flags por dataset seguem force_reread_cache
-## quando nao estao definidas.
-if (!exists("force_reread_cache")) force_reread_cache <- FALSE
-if (!exists("force_reread_curtailments")) force_reread_curtailments <- force_reread_cache
-if (!exists("force_reread_scada")) force_reread_scada <- force_reread_cache
-message(sprintf("Releitura dos brutos: curtailments = %s, SCADA = %s (FALSE = cache em disco).", force_reread_curtailments, force_reread_scada))
 if (!exists("generate_report")) generate_report <- TRUE
 
 get_code_version <- function() {
@@ -84,6 +77,7 @@ code_version <- get_code_version()
 
 source(file.path(folder_input, "responseTrendSettings.R"))
 trend_settings_path <- file.path(folder_input, "responseTrendSettings.R")
+message(sprintf("Parque %s -- releitura dos brutos: curtailments = %s, SCADA = %s (FALSE = cache em disco).", trend_farm, force_reread_curtailments, force_reread_scada))
 
 ## O settings mensal calcula ini/end a partir de report_month: definir o mes inicial so' para o
 ## carregar; ini/end sao substituidos a seguir pelos literais desta analise

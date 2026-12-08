@@ -8,9 +8,17 @@
 ## mensais, para os numeros serem comparaveis. Aqui ficam so' os literais desta analise.
 ##
 
-## Parque: settings mensal do parque (ver run_response_trend_BSH.R / run_response_trend_DGY.R, que
-## o definem antes de dar Source; este valor e' a omissao)
-if (!exists("trend_farm_settings_file")) trend_farm_settings_file <- "monthlyReportSettings_BSH.R"
+## Parque: "BSH" ou "DGY". Os parametros de leitura e de calculo vem do settings MENSAL desse parque
+## (monthlyReportSettings_<parque>.R)
+trend_farm <- "BSH"
+trend_farm_settings_file <- sprintf("monthlyReportSettings_%s.R", trend_farm)
+
+## Leitura dos ficheiros BRUTOS: FALSE = usa a CACHE em disco (cache/<parque>/*.fst) e NAO ve ficheiros novos na
+## pasta de dados; TRUE = relê os ficheiros brutos desse dataset e regrava a cache (que e' partilhada com os
+## relatorios mensais e anual do mesmo parque). Depois de descarregar ficheiros novos, pôr TRUE no dataset
+## correspondente para UMA corrida e voltar a FALSE. (Valores escritos aqui: este ficheiro manda sempre.)
+force_reread_curtailments <- FALSE   # ficheiros Curtailments_...
+force_reread_scada        <- FALSE   # ficheiros SCADA_...
 
 ## Periodo da analise (datas locais do parque, inclusivo): editar aqui
 trend_ini_date <- "2026-07-01"
