@@ -52,6 +52,8 @@ datasets <- list(
   Curtailments = list(pattern = curtailments_pattern, reader = read_xlsx_times, time = "start", cache = "curtl_dt_unfilt.fst", check_ncol = FALSE)
 )
 
+## turbinas com SCADA (cache): as ordens de ficheiros Curtailments com outras turbinas (outro parque) sao descartadas pela analise
+known_turbines <- tryCatch(sort(unique(fst::read_fst(file.path(folder_cache, "scada_dt_unfilt.fst"), columns = "turbinelabel")$turbinelabel)), error = function(e) NULL)
 files_out <- list(); month_out <- list(); verdict <- list()
 for (ds in names(datasets)) {
   d <- datasets[[ds]]
@@ -61,7 +63,7 @@ for (ds in names(datasets)) {
   files <- files[!duplicated(basename(files))]
   if (length(files) == 0L) { message(ds, ": NENHUM ficheiro encontrado com o padrao ", d$pattern); next }
   message(sprintf("%s: a ler a coluna de tempo de %d ficheiro(s) ...", ds, length(files)))
-  tbl <- flag_file_coverage(file_coverage_table(files, d$reader), ini_cmp, end_cmp, check_ncol = d$check_ncol)
+  tbl <- flag_file_coverage(file_coverage_table(files, d$reader), ini_cmp, end_cmp, check_ncol = d$check_ncol, known_turbines = known_turbines)
   files_out[[ds]] <- cbind(dataset = ds, data.table::copy(tbl)[, `:=`(first = format(first, "%Y-%m-%d %H:%M"), last = format(last, "%Y-%m-%d %H:%M"))])
 
   ## por mes: ficheiros que o leitor carregaria vs cache
@@ -87,7 +89,7 @@ for (ds in names(datasets)) {
 }
 files_tbl <- rbindlist(files_out, fill = TRUE); month_tbl <- rbindlist(month_out, fill = TRUE)
 
-cat("\n--- Files (content dates) ---\n"); print(files_tbl[, .(dataset, file, rows, first, last, days_with_data, flag)], nrows = 200)
+cat("\n--- Files (content dates) ---\n"); print(files_tbl[, .(dataset, file, rows, first, last, days_with_data, turbines_top, flag)], nrows = 200)
 cat("\n--- By month: files that the reader would load vs cache ---\n"); print(month_tbl)
 
 ## Grafico: cobertura de cada ficheiro

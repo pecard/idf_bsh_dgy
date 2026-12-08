@@ -27,7 +27,7 @@ read_csv_times <- function(f, time_col = "logtimestamp") {
 
 ## Tempos de inicio das ordens (coluna start) de um xlsx de curtailments (1 linha de titulo antes do cabecalho)
 read_xlsx_times <- function(f, time_col = "start") {
-  out <- list(ncol = NA_integer_, times = as.POSIXct(character(), tz = "UTC"), error = NA_character_)
+  out <- list(ncol = NA_integer_, times = as.POSIXct(character(), tz = "UTC"), error = NA_character_, turbines = character())
   tryCatch({
     x <- readxl::read_xlsx(f, sheet = 1, skip = 1)
     nm <- gsub("^_|_$", "", gsub("[^a-z0-9]+", "_", tolower(names(x))))
@@ -36,6 +36,7 @@ read_xlsx_times <- function(f, time_col = "start") {
     v <- x[[which(nm == time_col)[1L]]]
     if (!inherits(v, "POSIXct")) v <- as.POSIXct(as.character(v), tz = "UTC")
     out$times <- v
+    if ("turbine" %in% nm) out$turbines <- as.character(x[[which(nm == "turbine")[1L]]])
     out
   }, error = function(e) { out$error <<- conditionMessage(e); out })
 }
@@ -53,7 +54,10 @@ file_coverage_table <- function(files, reader, ...) {
     days_with_data = vapply(rd, function(r) if (length(r$times)) length(unique(as.Date(r$times))) else 0L, integer(1)),
     read_error = vapply(rd, function(r) r$error, character(1))
   )
-  attr(tbl, "times") <- stats::setNames(lapply(rd, function(r) r$times), basename(files))
+  data.table::setattr(tbl, "times", stats::setNames(lapply(rd, function(r) r$times), basename(files)))
+  tb <- stats::setNames(lapply(rd, function(r) r$turbines), basename(files))
+  data.table::setattr(tbl, "turbines", tb)
+  tbl[, turbines_top := vapply(tb, function(v) if (length(v)) paste(utils::head(names(sort(table(v), decreasing = TRUE)), 4L), collapse = ", ") else NA_character_, character(1))]
   tbl[]
 }
 
@@ -61,8 +65,9 @@ file_coverage_table <- function(files, reader, ...) {
 ##   "Read error: ..."; "Empty"; "Ignored by the reader (n columns)" (so' CSV: o n.o de colunas difere da maioria,
 ##   mesma regra de read_csv_files_safe()); "Outside the analysis period"; "Content dates differ from the file name dates"
 ##   (o conteudo comeca/acaba a mais de tol_days dos extremos das datas do nome); "OK".
-flag_file_coverage <- function(tbl, period_ini, period_end, check_ncol = TRUE, tol_days = 2) {
+flag_file_coverage <- function(tbl, period_ini, period_end, check_ncol = TRUE, tol_days = 2, known_turbines = NULL) {
   t <- data.table::copy(tbl)
+  tb <- attr(tbl, "turbines")
   expected <- if (check_ncol && any(!is.na(t$ncol))) as.integer(names(sort(table(t$ncol[!is.na(t$ncol)]), decreasing = TRUE))[1L]) else NA_integer_
   nd <- lapply(t$file, function(f) file_name_dates(f))
   t[, flag := vapply(seq_len(.N), function(i) {
@@ -73,9 +78,15 @@ flag_file_coverage <- function(tbl, period_ini, period_end, check_ncol = TRUE, t
     if (last[i] < period_ini || first[i] > period_end) f <- c(f, "Outside the analysis period")
     n1 <- nd[[i]]$first; n2 <- nd[[i]]$last
     if (!is.na(n1) && (abs(as.numeric(as.Date(first[i]) - n1)) > tol_days || abs(as.numeric(as.Date(last[i]) - n2)) > tol_days)) f <- c(f, "Content dates differ from the file name dates")
+    if (!is.null(known_turbines) && !is.null(tb) && length(tb[[file[i]]])) {
+      v <- tb[[file[i]]]; share <- mean(v %in% known_turbines)
+      if (share == 0) f <- c(f, "No turbine of this file exists in the SCADA (wrong farm?)")
+      else if (share < 0.9) f <- c(f, sprintf("Only %d%% of the orders are for turbines present in the SCADA (other farm mixed in?)", round(100 * share)))
+    }
     if (length(f)) paste(f, collapse = "; ") else "OK"
   }, character(1))]
   t[, used_by_reader := !grepl("^Read error|^Empty|^Ignored", flag)]
+  attr(t, "times") <- attr(tbl, "times"); attr(t, "turbines") <- tb
   t[]
 }
 

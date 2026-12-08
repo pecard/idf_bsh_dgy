@@ -50,3 +50,14 @@ stopifnot(jt[turbine == "A" & month == "2026-08", matched_start_rpm] == 1L, jt[t
 jt[, label := "x"]
 stopifnot(inherits(plot_turbine_month_heatmap(jt, "pct_matched", "label", "t", "%"), "ggplot"))
 cat("test_data_file_coverage OK\n")
+## ficheiro de curtailments com turbinas de outro parque
+if (requireNamespace("readxl", quietly = TRUE) && requireNamespace("writexl", quietly = TRUE)) {
+  m <- rbind(c("t", "", ""), c("start", "end", "turbine"),
+             c("2026-09-01 10:00:00", "2026-09-01 10:02:00", "BSH1"), c("2026-09-02 10:00:00", "2026-09-02 10:02:00", "BSH5"),
+             c("2026-09-03 10:00:00", "2026-09-03 10:02:00", "DZH01"))
+  fx <- file.path(d, "Curtailments_X_20260901_20260930.xlsx"); writexl::write_xlsx(as.data.frame(m), fx, col_names = FALSE)
+  tx_test <- flag_file_coverage(file_coverage_table(fx, read_xlsx_times), as.POSIXct("2026-07-01", tz = "UTC"), as.POSIXct("2026-11-30", tz = "UTC"),
+                                check_ncol = FALSE, known_turbines = c("DZH01", "DZH02"))
+  stopifnot(grepl("Only 33%", tx_test$flag), grepl("BSH", tx_test$turbines_top), tx_test$used_by_reader)
+  cat("curtailments turbine flag OK\n")
+}
