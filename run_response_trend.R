@@ -27,8 +27,12 @@
 ## testados com dados sinteticos (tests/test_curtailment_response_trend.R).
 ##
 
-packages <- c('data.table', 'ggplot2', 'lubridate', 'scales', 'janitor', 'readxl', 'writexl',
-              'flextable', 'rmarkdown', 'fst', 'rstudioapi')
+## Mesma ordem de pacotes do relatorio mensal (IDF_monthly_report.R): tidyverse ANTES de data.table, para o data.table
+## ficar com first()/last()/between(). read_curtailments_data() usa verbos do dplyr (mutate, bind_rows, distinct) e %>%
+## sem os qualificar -- precisam de estar anexados (tidyverse); sem eles a releitura dos curtailments falha com
+## 'could not find function "mutate"'.
+packages <- c('purrr', 'tidyverse', 'lubridate', 'ggplot2', 'scales', 'janitor', 'readxl', 'writexl',
+              'flextable', 'rmarkdown', 'data.table', 'fst', 'rstudioapi')
 for (p in packages) {
   if (!require(p, character.only = TRUE)) install.packages(p)
   library(p, character.only = TRUE)
