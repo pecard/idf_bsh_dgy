@@ -77,6 +77,9 @@ get_code_version <- function() {
 }
 code_version <- get_code_version()
 
+## Progresso: a hora de cada passo (se o script parar, o ultimo "[hh:mm:ss]" mostra onde)
+step <- function(txt) message(sprintf("[%s] %s", format(Sys.time(), "%H:%M:%S"), txt))
+
 
 ##
 ## 1. Settings: literais desta analise + settings mensal do parque ----
@@ -148,6 +151,8 @@ if (nrow(curtl_scada_dt) == 0L) stop("Sem curtailments de turbinas com SCADA no 
 ## 3. Calculos por ordem (os mesmos dos relatorios mensais) ----
 ##
 
+step("Calculos por ordem: latencia e tempo ate ao limiar")
+
 latency_dt <- time_to_first_decline(
   curtl_scada_dt, scada_dt, decline_pct_threshold = curtailment_latency_decline_pct,
   start_end_gap_sec = curtailment_start_end_gap_sec, buffer_after_end_sec = shutdown_time_buffer_sec,
@@ -164,6 +169,8 @@ tt_dt <- time_to_rpm_thresholds(
 ## 4. Agregacao semanal / mensal / por turbina ----
 ##
 
+step("Agregacao semanal, mensal e por turbina")
+
 by_th <- function(f) stats::setNames(lapply(trend_thresholds, f), as.character(trend_thresholds))
 weekly_all      <- by_th(function(th) weekly_response_trend(latency_dt, tt_dt, th, FALSE, ini, end, proj_timezone, within_sec = trend_within_sec))
 weekly_turbine  <- by_th(function(th) weekly_response_trend(latency_dt, tt_dt, th, TRUE, ini, end, proj_timezone, within_sec = trend_within_sec))
@@ -175,6 +182,8 @@ monthly         <- rbindlist(lapply(trend_thresholds, function(th) monthly_respo
 ##
 ## 4b. Ativacao e margem de seguranca (especies prioritarias; so' se trend_include_activation) ----
 ##
+
+step("Ativacao e margem de seguranca (leitura dos tracks e calculo)")
 ## O settings mensal de cada parque e' carregado num ambiente PROPRIO (sys.source), para os parques nao partilharem
 ## variaveis (pastas, padroes, fuso, turbinas, ...). Os mesmos valores dos relatorios mensais. Para o parque desta corrida
 ## reutilizam-se os curtailments e o SCADA ja carregados; os tracks vem da cache em disco (cache/<parque>/track_dt_unfilt.fst).
@@ -244,6 +253,7 @@ if (isTRUE(trend_include_activation)) {
   names(act_res) <- act_farms
   act_orders <- rbindlist(lapply(act_res, `[[`, "orders")); act_safe <- rbindlist(lapply(act_res, `[[`, "safe"))
   if (length(unique(vapply(act_res, function(r) r$tz, character(1)))) > 1L) warning("Parques com fusos diferentes: a grelha semanal usa ", proj_timezone, call. = FALSE)
+  step("Ativacao: calculo concluido; a agregar por semana")
   act_grid <- response_week_grid(ini, end, proj_timezone)
   w_dist   <- weekly_activation_summary(act_safe, "x2d", act_grid, act_farms)
   w_margin <- weekly_activation_summary(act_safe, "dist_margin_m", act_grid, act_farms)
@@ -263,6 +273,8 @@ if (isTRUE(trend_include_activation)) {
 ##
 ## 5. Graficos ----
 ##
+
+step("Graficos (PNG)")
 
 combined_plots <- by_th(function(th) list(p = plot_response_trend_combined(weekly_all[[as.character(th)]], th, trend_min_n_combined, show_ci = trend_ci_combined), h = 6.2, legend = response_trend_legend_combined(th, trend_min_n_combined, trend_ci_combined)))
 trend_turbine_plot_width_in <- 15.6 / 2.54      # largura dos graficos por turbina: 15.6 cm
@@ -321,6 +333,8 @@ if (isTRUE(trend_include_activation)) {
 ## 6. Exportacao (xlsx em ingles) e registo da corrida ----
 ##
 
+step("Exportacao: xlsx e settings")
+
 run_info <- data.table(
   Item = c("Farm", "Analysis period", "Thresholds (rpm)", "Time limit for the share of orders within the limit (s)", "Min. orders per week for a stable mean (combined / by turbine)", "Turbines (n)", "Orders in the period (n)",
            "Farm settings file", "Latency: drop in rotor speed", "RPM at the start: max. gap before the start (s)", "Search window: buffer after the end of the order (s)",
@@ -369,6 +383,8 @@ writeLines(c(sprintf("Run: %s", run_stamp), sprintf("Farm: %s", farm_code), spri
 ## 7. Relatorio Word ----
 ##
 
+step("Relatorio Word (renderizacao)")
+
 ## Tabela de dados: o que esta' DISPONIVEL nos ficheiros lidos (toda a cache, pode ir alem do periodo) e a parte
 ## USADA nesta analise (dentro do periodo): curtailments das turbinas com SCADA com start no periodo; leituras
 ## SCADA no periodo.
@@ -416,4 +432,5 @@ if (isTRUE(generate_report)) {
 } else {
   message("generate_report = FALSE -- .docx NAO gerado (tabelas no ambiente e no xlsx em ", folder_output, ").")
 }
+step("Concluido")
 message("Concluido: ", folder_output)
