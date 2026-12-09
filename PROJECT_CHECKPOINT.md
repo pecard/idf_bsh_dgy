@@ -148,3 +148,5 @@ Ficheiros gerados em `/tmp/` (ex: relatório Word `build_report_en.js`, matriz d
 - `R/data_cache.R`: `reuse_or_load_cache()` só reutiliza o objeto em memória se a cache em disco não for mais recente (atributo `cache_mtime`); caso contrário recarrega do disco. Testes em `tests/test_data_cache.R`.
 
 - `R/read_heartbeats.R`: remove duplicados por `idf` + `timestamp` (ficheiros com periodos sobrepostos/repetidos), com mensagem a indicar quantas linhas foram removidas.
+
+- Procedimento central de duplicados (`R/read_utils.R`): `drop_identical_content_files()` (em `list_files_multi_dir()`, ignora ficheiros de conteudo identico por MD5 e lista-os) e `remove_duplicate_records()` (por chave: tracks `track_id`+`date_time_stamp`; SCADA turbina+variavel+instante; curtailments turbina+start+end+track_id; heartbeats `idf`+`timestamp`). Mensagens na consola com o n.o removido. Teste: `tests/test_duplicate_removal.R`. Caches existentes so' ficam sem duplicados apos releitura (`force_reread_*`).

@@ -26,6 +26,9 @@ read_scada_data <- function(databases_dirs, pattern, tz = "UTC", farm_pattern = 
   setnames(dt, tolower(names(dt)))
   setnames(dt, "logtimestamp", "datetime")
 
+  # mesma leitura (turbina + variavel + instante) em mais de um ficheiro -- ver remove_duplicate_records(), R/read_utils.R
+  dt <- remove_duplicate_records(dt, intersect(c("turbinelabel", "readingname", "datetime"), names(dt)), "SCADA")
+
   # fonte (portal IdentiFlight) ja vem em hora LOCAL (confirmado), nao UTC --
   # force_tz() reinterpreta os mesmos numeros do relogio como sendo tz local,
   # SEM deslocar o instante (with_tz() deslocaria +/- o offset, dando horas

@@ -36,6 +36,8 @@ read_curtailments_data <- function(databases_dirs, pattern, tz = "UTC", farm_pat
 
   dt <- data.table::rbindlist(lapply(files, read_one_file), use.names = TRUE, fill = TRUE)
   dt <- unique(dt)  # remover linhas duplicadas -- ex: mesmo ficheiro/periodo repetido entre diretorios diferentes
+  # mesma ordem (turbina + inicio + fim + track) em mais de um ficheiro -- ver remove_duplicate_records(), R/read_utils.R
+  dt <- remove_duplicate_records(dt, intersect(c("turbine", "start", "end", "track_id"), names(dt)), "Curtailments")
 
   # fonte (portal IdentiFlight) ja vem em hora LOCAL (confirmado), nao UTC --
   # force_tz() reinterpreta os mesmos numeros do relogio como sendo tz local,

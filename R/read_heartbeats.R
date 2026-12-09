@@ -44,13 +44,8 @@ read_heartbeats_data <- function(databases_dirs, pattern = "Bash_Heartbeats.+csv
   # remover labels de IDF invalidos/nao relevantes para o projeto
   dt <- dt[!idf %in% exclude_idf]
 
-  # mesmo heartbeat (idf + timestamp) em mais de um ficheiro -- ex: ficheiros com periodos sobrepostos ou
-  # repetidos (nome com ano errado) -- mantem so' a 1a ocorrencia, para nao inflacionar a disponibilidade
-  n_antes <- nrow(dt)
-  dt <- unique(dt, by = c("idf", "timestamp"))
-  if (nrow(dt) < n_antes) {
-    message(sprintf("Heartbeats: %d linha(s) duplicadas (mesmo idf e timestamp) removidas.", n_antes - nrow(dt)))
-  }
+  # mesmo heartbeat em mais de um ficheiro (periodos sobrepostos/repetidos) -- ver remove_duplicate_records(), R/read_utils.R
+  dt <- remove_duplicate_records(dt, c("idf", "timestamp"), "Heartbeats")
 
   dt
 }

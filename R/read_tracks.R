@@ -43,6 +43,9 @@ read_tracks_data <- function(databases_dirs, pattern = "TrackReport.+csv", tz = 
 
   setnames(dt, names(clean_names(dt)))
 
+  # mesmo registo (track + instante) em mais de um ficheiro -- ver remove_duplicate_records(), R/read_utils.R
+  dt <- remove_duplicate_records(dt, c("track_id", "date_time_stamp"), "Tracks")
+
   # Remover tracks com coordenadas invalidas (lat/lon == 0)
   zero_ids <- dt[latitude == 0 | longitude == 0, unique(track_id)]
   dt <- dt[!track_id %in% zero_ids]

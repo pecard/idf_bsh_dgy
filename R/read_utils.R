@@ -45,6 +45,11 @@ list_files_multi_dir <- function(databases_dirs, pattern, farm_pattern = NULL) {
 
   out <- files[!duplicated(basename(files))]
 
+  ## Ficheiros com nome diferente mas CONTEUDO identico (ex: o mesmo download repetido com outro nome, ou nome com
+  ## o ano errado -- o download do portal IDF e' repetitivo e sujeito a erro humano) -- fica so' o 1o; os restantes
+  ## sao listados na consola para o Paulo os poder apagar da pasta. Ficheiros vazios (0 bytes) nao entram aqui.
+  out <- drop_identical_content_files(out)
+
   n_dupes <- length(files) - length(out)
   if (n_dupes > 0) {
     message(sprintf(
@@ -86,4 +91,44 @@ read_csv_files_safe <- function(files, ...) {
   }
 
   data.table::rbindlist(dt_list[!bad])
+}
+
+
+## Remove da lista os ficheiros cujo CONTEUDO (hash MD5) e' igual ao de um ficheiro anterior da lista, mantendo o
+## 1o. Devolve a lista sem esses ficheiros e avisa quais foram ignorados e a que ficheiro correspondem.
+drop_identical_content_files <- function(files) {
+  if (length(files) < 2L) return(files)
+  sizes <- file.size(files)
+  md5 <- rep(NA_character_, length(files))
+  ok <- !is.na(sizes) & sizes > 0
+  md5[ok] <- unname(tools::md5sum(files[ok]))
+  dup <- ok & duplicated(md5)
+  if (any(dup)) {
+    first_of <- files[match(md5[dup], md5)]
+    message(sprintf(
+      "Ficheiros com CONTEUDO IDENTICO a outro ficheiro -- ignorados (%d); considerar apagar da pasta:\n%s",
+      sum(dup), paste(sprintf("  %s  (igual a %s)", basename(files[dup]), basename(first_of)), collapse = "\n")
+    ))
+  }
+  files[!dup]
+}
+
+
+## Remove registos duplicados pela CHAVE de identificacao (key_cols), mantendo a 1a ocorrencia. unique() sobre a
+## linha toda so' apanha copias identicas em todas as colunas; o mesmo registo vindo de ficheiros com periodos
+## sobrepostos pode diferir numa coluna derivada (ex: minutos desde o heartbeat anterior) e escapa-lhe.
+## Mensagem na consola com o n.o de linhas removidas (label = nome do dataset). Se faltar alguma coluna-chave, nao
+## mexe nos dados e avisa.
+remove_duplicate_records <- function(dt, key_cols, label) {
+  miss <- setdiff(key_cols, names(dt))
+  if (length(miss) > 0L) {
+    message(sprintf("%s: deduplicacao por chave saltada -- colunas em falta: %s.", label, paste(miss, collapse = ", ")))
+    return(dt)
+  }
+  n_before <- nrow(dt)
+  dt <- unique(dt, by = key_cols)
+  if (nrow(dt) < n_before) {
+    message(sprintf("%s: %d linha(s) duplicadas (mesma chave: %s) removidas.", label, n_before - nrow(dt), paste(key_cols, collapse = " + ")))
+  }
+  dt
 }
