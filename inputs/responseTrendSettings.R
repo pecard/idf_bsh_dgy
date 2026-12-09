@@ -19,6 +19,7 @@ trend_farm_settings_file <- sprintf("monthlyReportSettings_%s.R", trend_farm)
 ## correspondente para UMA corrida e voltar a FALSE. (Valores escritos aqui: este ficheiro manda sempre.)
 force_reread_curtailments <- FALSE   # ficheiros Curtailments_...
 force_reread_scada        <- FALSE   # ficheiros SCADA_...
+force_reread_tracks       <- FALSE   # ficheiros TrackReport_... (so' usados na seccao de ativacao/margem de seguranca)
 
 ## Periodo da analise (datas locais do parque, inclusivo): editar aqui
 trend_ini_date <- "2026-07-01"
@@ -46,3 +47,37 @@ trend_ci_turbine  <- FALSE
 
 ## Equipa que assina o relatorio
 trend_team <- "Paulo Cardoso; Sandra Rodrigues"
+
+
+##
+## Seccao "Activation and safety distance for priority species" (distancia de ativacao, margem de seguranca, % de ordens
+## criticas -- so' especies prioritarias; precisa dos tracks)
+##
+
+## FALSE = so' a tendencia da resposta (nao le os tracks)
+trend_include_activation <- TRUE
+
+## Especies prioritarias desta seccao (substitui a lista `prioritysp` do settings mensal do parque)
+trend_priority_species <- c(
+  'Bearded-Vulture',
+  'Booted-Eagle',
+  'Cinereous-Vulture',
+  'Egyptian-Vulture',
+  'Eurasian-Or-Himalayan-Griffon',
+  'Golden-Eagle',
+  'Imperial-Eagle',
+  'Saker-Falcon',
+  'Short-Toed-Snake-Eagle',
+  'Steppe-Eagle',
+  'White-Tailed-Eagle'
+)
+
+## Parques desenhados na MESMA figura da seccao (cor = parque). NULL = so' o parque desta corrida (trend_farm); para
+## comparar, ex: c("BSH", "DGY") -- tem de incluir trend_farm; cada parque precisa das caches de curtailments, SCADA e tracks
+trend_activation_farms <- NULL
+
+## Semanas com menos de N ordens com distancia de seguranca: pontos ocos (mediana instavel)
+trend_min_n_activation <- 10
+
+## Bandas da figura: intervalo interquartil (distancia, margem) e intervalo de Wilson de 95% (% de ordens criticas)
+trend_band_activation <- TRUE

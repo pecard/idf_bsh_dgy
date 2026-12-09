@@ -25,6 +25,7 @@ params:
   turbine_latency_plot: !r NULL
   turbine_shutdown_plots: !r NULL
   within_sec: !r NULL
+  activation: !r NULL
   within_combined_plots: !r NULL
   within_turbine_plots: !r NULL
   decline_pct: !r NULL
@@ -93,7 +94,7 @@ show_plot <- function(fig) {
 th_main <- if (length(params$thresholds)) params$thresholds[1L] else NA
 ```
 
-**`r params$project_ref`** -- Evolution of the Response to Curtailments -- **`r params$farm_code`**
+**`r params$project_ref`** -- Evolution of the Response to Curtailments`r if (!is.null(params$activation)) " and Activation and Safety Distance" else ""` -- **`r params$farm_code`**
 
 Analysis period: **`r params$period_start`** to **`r params$period_end`**
 
@@ -207,6 +208,59 @@ for (th in params$thresholds) {
     names(d)[6:8] <- sprintf(c("Time to %s rpm (n)", "Time to %s rpm mean (s)", "Time to %s rpm median (s)"), th)
     names(d)[9] <- sprintf("Orders within %s s (%%)", params$within_sec)
     show_table(d, fixed_col_width_cm = 1.8, col_widths_cm = c(Turbine = 2.2))
+  }
+}
+```
+
+```{r activation-section, results='asis'}
+a <- params$activation
+if (!is.null(a)) {
+  cat("\n\n# Activation and safety distance for priority species\n\n")
+  cat(sprintf("This section describes, for the curtailment orders triggered by priority species (%s), where the bird was when the order was issued and how that distance compares with the distance the rotor needs to reach %s rpm. It is descriptive and does not establish the causes of any change.\n\n",
+              a$species_text, a$rpm_threshold))
+  cat("**Technical summary**\n\n")
+  cat("The components retained in this section are:\n\n")
+  cat("- the **activation distance**: the horizontal distance from the bird to the turbine at the first record of the track that triggered the order;\n")
+  cat("- the **safety margin**: the activation distance minus the minimum safe distance;\n")
+  cat("- the **percentage of critical orders**: orders whose margin is zero or less;\n")
+  cat("- the **number of orders** with a safe distance, which is the base of the three measures above.\n\n")
+  ov <- a$overall
+  for (fm in a$farms) {
+    d <- ov$distance[ov$distance$farm == fm, ]; m <- ov$margin[ov$margin$farm == fm, ]; k <- ov$critical[ov$critical$farm == fm, ]
+    ot <- a$orders_table[a$orders_table$Farm == fm, ]
+    n_prio <- ot[["Orders, priority species (n)"]]; n_safe <- ot[["With a safe distance (n)"]]
+    if (length(n_prio) == 0L || is.na(n_prio) || n_prio == 0L) { cat(sprintf("%s: no curtailment orders of priority species in the period.\n\n", fm)); next }
+    cat(sprintf("%s: %s orders of priority species in the period, %s of them (%s%%) with a track and SCADA data for the safe distance.", fm, fn(n_prio), fn(n_safe), f1(100 * n_safe / n_prio)))
+    if (!is.na(d$n) && d$n > 0L) {
+      cat(sprintf(" Over the whole period the median activation distance was %s m (interquartile range %s to %s m), the median safety margin %s m (%s to %s m) and %s%% of the orders (%s of %s) were critical.",
+                  f1(d$median), f1(d$q25), f1(d$q75), f1(m$median), f1(m$q25), f1(m$q75), f1(k$pct_crit), fn(k$n_crit), fn(k$n)))
+    }
+    cat("\n\n")
+  }
+  mo <- a$monthly
+  if (!is.null(mo) && nrow(mo) > 0L) {
+    gap()
+    d <- data.frame(Month = mo$month, Farm = mo$farm, `Orders, priority species (n)` = fn(mo$orders), `With a safe distance (n)` = fn(mo$orders_with_track),
+                    `Median activation distance (m)` = f1(mo$distance_median_m), `Median safety margin (m)` = f1(mo$margin_median_m),
+                    `Critical orders (%)` = f1(mo$critical_pct), check.names = FALSE)
+    show_table(d, fixed_col_width_cm = 2.1, col_widths_cm = c(Month = 2, Farm = 1.5))
+  }
+  cat("\n\n## Method and definitions\n\n")
+  cat(sprintf("- **Orders**: curtailment orders whose species is one of the priority species listed above, on the turbines with SCADA data in the period. The measures need the track that triggered the order and a reliable rotor speed at the start of the order (latest SCADA reading up to %s s before the start); orders without them are counted but not evaluated.\n", a$start_end_gap_sec))
+  cat("- **Activation distance**: the horizontal distance from the bird to the turbine at the first record of the track. It approximates the position of the bird when the order was issued.\n")
+  cat(sprintf("- **Minimum safe distance**: the time from the start of the order until the rotor reaches %s rpm, multiplied by the mean flight speed of the track (speeds of zero and speeds above the %sth percentile of the track are discarded).\n", a$rpm_threshold, 100 * a$speed_q))
+  cat("- **Safety margin**: the activation distance minus the minimum safe distance. An order is critical when the margin is zero or less, that is, when the bird could reach the rotor before the turbine reached the rotor speed threshold. The margin is a theoretical indicator: it assumes the bird flies straight at the turbine at the mean speed of its track.\n")
+  cat(sprintf("- **Weeks and values**: Monday to Sunday, in local time (%s), by the start of the order. Each weekly value is the median of the orders of the week, shown with the interquartile range (the distributions are asymmetric); the percentage of critical orders is shown with the 95%% Wilson confidence interval. Weeks with fewer than %s orders are drawn with hollow points: their value is unstable.\n", params$timezone_name, a$min_n))
+  if (length(a$farms) > 1L) cat("- **Wind farms**: the farms are drawn in the same figure, one colour per farm, with the same definitions and the same weeks.\n")
+  cat("\n\n## Weekly evolution\n\n")
+  show_plot(a$fig)
+  cat("\n\n## Orders and data of this section\n\n")
+  gap()
+  show_table(a$orders_table, font_size = 8, fixed_col_width_cm = 2.6, col_widths_cm = c(Farm = 1.8))
+  if (!is.null(a$data_sources) && nrow(a$data_sources) > 0L) {
+    gap()
+    x <- as.data.frame(a$data_sources); x[is.na(x)] <- "-"
+    show_table(x, font_size = 8, fixed_col_width_cm = 2.8, col_widths_cm = c(Farm = 1.8, Dataset = 2.6))
   }
 }
 ```

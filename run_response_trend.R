@@ -57,6 +57,9 @@ source("R/curtailment_response.R")
 source("R/curtailment_response_latency.R")
 source("R/curtailment_shutdown_time.R")
 source("R/curtailment_response_trend.R")
+source("R/read_tracks.R")
+source("R/curtailment_safe_distance.R")
+source("R/curtailment_activation_trend.R")
 source("R/methodology_notes.R")
 source("R/output_paths.R")
 source("R/report.R")
@@ -170,6 +173,93 @@ monthly         <- rbindlist(lapply(trend_thresholds, function(th) monthly_respo
 
 
 ##
+## 4b. Ativacao e margem de seguranca (especies prioritarias; so' se trend_include_activation) ----
+##
+## O settings mensal de cada parque e' carregado num ambiente PROPRIO (sys.source), para os parques nao partilharem
+## variaveis (pastas, padroes, fuso, turbinas, ...). Os mesmos valores dos relatorios mensais. Para o parque desta corrida
+## reutilizam-se os curtailments e o SCADA ja carregados; os tracks vem da cache em disco (cache/<parque>/track_dt_unfilt.fst).
+
+activation <- NULL
+if (isTRUE(trend_include_activation)) {
+  act_farms <- if (is.null(trend_activation_farms)) trend_farm else trend_activation_farms
+  if (!trend_farm %in% act_farms) stop("trend_activation_farms tem de incluir trend_farm ('", trend_farm, "'): ", paste(act_farms, collapse = ", "))
+  if (length(trend_priority_species) == 0L) stop("trend_priority_species vazio em ", trend_settings_path)
+
+  activation_farm_orders <- function(farm, curtl_unfilt = NULL, scada_unfilt = NULL) {
+    cx <- new.env(parent = globalenv())
+    cx$report_month <- format(as.Date(trend_ini_date), "%Y-%m")             # so' para o settings mensal carregar
+    settings_file <- file.path(folder_input, sprintf("monthlyReportSettings_%s.R", farm))
+    if (!file.exists(settings_file)) stop("Settings do parque nao encontrado: ", settings_file)
+    sys.source(settings_file, envir = cx)
+    tz <- cx$proj_timezone
+    f_ini <- as.POSIXct(paste(trend_ini_date, "00:00:00"), tz = tz); f_end <- as.POSIXct(paste(trend_end_date, "23:59:59"), tz = tz)
+    dirs <- unique(c(cx$databases_dir, if (exists("databases_dir_alt", envir = cx)) cx$databases_dir_alt))
+    fpat <- if (exists("farm_pattern", envir = cx)) cx$farm_pattern else NULL
+    cache_dir <- file.path("cache", cx$farm_code)
+    message(sprintf("== Ativacao: %s (%s) ==", farm, cx$farm_code))
+    if (is.null(curtl_unfilt)) curtl_unfilt <- load_or_read_cache(file.path(cache_dir, "curtl_dt_unfilt.fst"),
+      function() read_curtailments_data(dirs, cx$curtailments_pattern, tz = tz, farm_pattern = fpat), force_reread = force_reread_curtailments, tz = tz)
+    if (is.null(scada_unfilt)) scada_unfilt <- load_or_read_cache(file.path(cache_dir, "scada_dt_unfilt.fst"),
+      function() read_scada_data(dirs, cx$scada_pattern, tz = tz, farm_pattern = fpat), force_reread = force_reread_scada, tz = tz)
+    track_unfilt <- load_or_read_cache(file.path(cache_dir, "track_dt_unfilt.fst"),
+      function() read_tracks_data(dirs, cx$trackreport_pattern, tz = tz, farm_pattern = fpat), force_reread = force_reread_tracks, tz = tz)
+
+    ## filter_ini/filter_end (nao ini/end bare dentro de DT[...]): curtl_dt_unfilt TEM uma coluna "end"
+    filter_ini <- max(f_ini, cx$scada_ini); filter_end <- min(f_end, cx$scada_end)
+    scada_f <- as.data.table(scada_unfilt)
+    turbinas <- resolve_turbinas_scada(cx$turbinas_scada, scada_f)
+    curtl_all <- as.data.table(curtl_unfilt)[turbine %in% turbinas & start >= filter_ini & start <= filter_end]
+    curtl_prio <- curtl_all[species %in% trend_priority_species]
+    message(sprintf("%s: %d ordens no periodo (%d turbinas com SCADA), %d de especies prioritarias.", farm, nrow(curtl_all), length(turbinas), nrow(curtl_prio)))
+    if (nrow(curtl_prio) == 0L) warning(farm, ": sem ordens de especies prioritarias no periodo -- confirmar os dados (cache), a lista trend_priority_species e o periodo.", call. = FALSE)
+
+    ## so' os tracks das ordens em analise (poupa memoria: o dataset de tracks e' o maior)
+    track_f <- as.data.table(track_unfilt)[track_id %in% curtl_prio$track_id]
+    o <- build_activation_orders(curtl_prio, scada_f, track_f, farm, tz,
+                                 start_end_gap_sec = cx$curtailment_start_end_gap_sec, rpm_threshold = cx$safe_dist_rpm_threshold,
+                                 speed_trim_q = cx$safe_dist_speed_trim_q, already_slowing_rpm_threshold = cx$safe_dist_already_slowing_rpm)
+    message(sprintf("%s: %d ordens com distancia de seguranca calculada (track e SCADA).", farm, nrow(o$safe)))
+
+    ## cobertura de tracks por mes: ordens prioritarias com distancia de seguranca / total
+    mon <- function(x) format(x, "%Y-%m", tz = tz)
+    cov_m <- merge(o$orders[, .(orders = .N), by = .(month = mon(start))], o$safe[, .(with_track = .N), by = .(month = mon(start))], by = "month", all.x = TRUE)
+    cov_m[is.na(with_track), with_track := 0L]
+    cov_m[, pct := round(100 * with_track / orders)]
+    low <- cov_m[pct < 80]
+    if (nrow(low) > 0L) warning(sprintf("%s: menos de 80%% das ordens de especies prioritarias tem track/SCADA nestes meses (a figura de ativacao e margem fica vazia ou pobre): %s. Confirmar os ficheiros TrackReport (e SCADA) -- check_response_trend_data.R mostra a cobertura de cada ficheiro.",
+                                 farm, paste(sprintf("%s %d%% (%d de %d)", low$month, low$pct, low$with_track, low$orders), collapse = "; ")), call. = FALSE)
+
+    fmt <- function(x) if (length(x) == 0L || all(is.na(x))) "-" else format(x, "%Y-%m-%d")
+    sources <- data.frame(
+      Farm = farm, Dataset = "Tracks", `Available: first` = fmt(min(track_unfilt$timestamp)), `Available: last` = fmt(max(track_unfilt$timestamp)),
+      `Available: rows` = format(nrow(track_unfilt), big.mark = ","), check.names = FALSE, stringsAsFactors = FALSE)
+    list(farm = farm, tz = tz, n_turbines = length(turbinas), n_orders_all = nrow(curtl_all), orders = o$orders, safe = o$safe, sources = sources,
+         rpm_threshold = cx$safe_dist_rpm_threshold, gap_sec = cx$curtailment_start_end_gap_sec, speed_q = cx$safe_dist_speed_trim_q)
+  }
+
+  act_res <- lapply(act_farms, function(f) {
+    if (f == trend_farm) activation_farm_orders(f, curtl_unfilt = curtl_dt_unfilt, scada_unfilt = scada_dt_unfilt) else activation_farm_orders(f)
+  })
+  names(act_res) <- act_farms
+  act_orders <- rbindlist(lapply(act_res, `[[`, "orders")); act_safe <- rbindlist(lapply(act_res, `[[`, "safe"))
+  if (length(unique(vapply(act_res, function(r) r$tz, character(1)))) > 1L) warning("Parques com fusos diferentes: a grelha semanal usa ", proj_timezone, call. = FALSE)
+  act_grid <- response_week_grid(ini, end, proj_timezone)
+  w_dist   <- weekly_activation_summary(act_safe, "x2d", act_grid, act_farms)
+  w_margin <- weekly_activation_summary(act_safe, "dist_margin_m", act_grid, act_farms)
+  w_crit   <- weekly_critical_share(act_safe, act_grid, act_farms)
+  act_overall <- list(distance = overall_activation_summary(act_safe, "x2d", act_farms), margin = overall_activation_summary(act_safe, "dist_margin_m", act_farms),
+                      critical = act_safe[!is.na(status), .(n = .N, n_crit = sum(status == "Crit"), pct_crit = round(100 * mean(status == "Crit"), 1)), by = farm][data.table(farm = act_farms), on = "farm"])
+  act_monthly <- monthly_activation_summary(act_orders, act_safe, proj_timezone)
+  act_orders_table <- data.frame(Farm = act_farms, `Turbines with SCADA (n)` = vapply(act_res, `[[`, integer(1), "n_turbines"),
+                                 `Orders, all species (n)` = vapply(act_res, `[[`, integer(1), "n_orders_all"),
+                                 `Orders, priority species (n)` = vapply(act_res, function(r) nrow(r$orders), integer(1)),
+                                 `With a safe distance (n)` = vapply(act_res, function(r) nrow(r$safe), integer(1)), check.names = FALSE)
+  act_fig <- list(p = plot_activation_combined(w_dist, w_margin, w_crit, trend_min_n_activation, trend_band_activation), h = 7.4,
+                  legend = activation_legend_combined(trend_min_n_activation, trend_band_activation), w = 15.6 / 2.54)
+}
+
+
+##
 ## 5. Graficos ----
 ##
 
@@ -219,6 +309,13 @@ ggsave(out_file("response_trend_by_turbine_latency", "png"), turbine_latency_plo
        width = 156, height = 25.4 * turbine_latency_plot$h, units = "mm", dpi = 300, bg = "white", limitsize = FALSE)
 
 
+if (isTRUE(trend_include_activation)) {
+  ggsave(out_file("activation_combined", "png"), act_fig$p, width = 180, height = 25.4 * act_fig$h, units = "mm", dpi = 300, bg = "white")
+  ggsave(out_file("activation_combined_standalone", "png"), response_trend_standalone(act_fig$p, activation_standalone_text(trend_min_n_activation, trend_band_activation)),
+         width = 180, height = 25.4 * act_fig$h + 14, units = "mm", dpi = 300, bg = "white")
+}
+
+
 ##
 ## 6. Exportacao (xlsx em ingles) e registo da corrida ----
 ##
@@ -226,25 +323,38 @@ ggsave(out_file("response_trend_by_turbine_latency", "png"), turbine_latency_plo
 run_info <- data.table(
   Item = c("Farm", "Analysis period", "Thresholds (rpm)", "Time limit for the share of orders within the limit (s)", "Min. orders per week for a stable mean (combined / by turbine)", "Turbines (n)", "Orders in the period (n)",
            "Farm settings file", "Latency: drop in rotor speed", "RPM at the start: max. gap before the start (s)", "Search window: buffer after the end of the order (s)",
-           "Cut-in rpm", "Time zone", "Code version", "Run"),
+           "Cut-in rpm", "Time zone", "Code version", "Run"),   # (a seccao de ativacao acrescenta linhas abaixo)
   Value = c(farm_code, sprintf("%s to %s", trend_ini_date, trend_end_date), paste(trend_thresholds, collapse = ", "), as.character(trend_within_sec), sprintf("%d / %d", trend_min_n_combined, trend_min_n_turbine),
             as.character(length(turbinas_trend)), as.character(nrow(curtl_scada_dt)), trend_farm_settings_file,
             sprintf("%.0f%%", 100 * curtailment_latency_decline_pct), as.character(curtailment_start_end_gap_sec), as.character(shutdown_time_buffer_sec),
             as.character(curtailment_cutin_rpm), proj_timezone, code_version, run_stamp))
 
-write_xlsx_local(
-  list(
+if (isTRUE(trend_include_activation)) {
+  run_info <- rbind(run_info, data.table(
+    Item = c("Activation: farms", "Activation: priority species (n)", "Activation: orders of priority species (n)", "Activation: orders with a safe distance (n)",
+             "Activation: min. orders per week for a stable value", "Safe distance: rpm threshold (rpm)", "Safe distance: flight speed, upper quantile trimmed"),
+    Value = c(paste(act_farms, collapse = ", "), as.character(length(trend_priority_species)),
+              paste(sprintf("%s: %d", act_farms, vapply(act_res, function(r) nrow(r$orders), integer(1))), collapse = "; "),
+              paste(sprintf("%s: %d", act_farms, vapply(act_res, function(r) nrow(r$safe), integer(1))), collapse = "; "),
+              as.character(trend_min_n_activation), as.character(act_res[[1L]]$rpm_threshold), as.character(act_res[[1L]]$speed_q))))
+}
+xlsx_sheets <- list(
     Weekly_combined = rbindlist(weekly_all),
     Weekly_by_turbine = rbindlist(weekly_turbine),
     Monthly = monthly,
     Overall = rbindlist(overall),
     By_turbine_overall = rbindlist(turbine_overall),
     Orders_latency = latency_dt,
-    Orders_time_to_threshold = tt_dt,
-    Run_info = run_info
-  ),
-  out_file("response_trend", "xlsx")
+    Orders_time_to_threshold = tt_dt
 )
+if (isTRUE(trend_include_activation)) {
+  xlsx_sheets <- c(xlsx_sheets, list(
+    Activation_weekly_distance = w_dist, Activation_weekly_margin = w_margin, Activation_weekly_critical = w_crit,
+    Activation_monthly = act_monthly, Activation_overall_distance = act_overall$distance, Activation_overall_margin = act_overall$margin,
+    Activation_overall_critical = act_overall$critical, Activation_orders = act_safe))
+}
+xlsx_sheets$Run_info <- run_info
+write_xlsx_local(xlsx_sheets, out_file("response_trend", "xlsx"))
 
 ## Settings usados (copia na pasta da corrida) e registo de data/hora/commit
 file.copy(file.path(folder_input, trend_farm_settings_file), file.path(folder_output, sprintf("settings_%s_%s.R", trend_tag, run_stamp)), overwrite = TRUE)
@@ -275,7 +385,7 @@ data_sources_df <- data.frame(
 )
 
 report_params <- list(
-  title = sprintf("Evolution of the Response to Curtailments - %s", project_ref),
+  title = sprintf("Evolution of the Response to Curtailments%s - %s", if (isTRUE(trend_include_activation)) " and Safety Distance" else "", project_ref),
   project_ref = project_ref, farm_code = farm_code,
   period_start = trend_ini_date, period_end = trend_end_date,
   analysis_date = format(Sys.time(), "%Y-%m-%d"), username = trend_team, code_version = code_version,
@@ -287,6 +397,11 @@ report_params <- list(
   decline_pct = curtailment_latency_decline_pct, start_end_gap_sec = curtailment_start_end_gap_sec,
   buffer_after_end_sec = shutdown_time_buffer_sec, cutin_rpm = curtailment_cutin_rpm,
   data_sources = data_sources_df,
+  activation = if (isTRUE(trend_include_activation)) list(
+    farms = act_farms, species_text = paste(trend_priority_species, collapse = ", "), fig = act_fig,
+    overall = act_overall, monthly = as.data.frame(act_monthly), orders_table = act_orders_table,
+    data_sources = do.call(rbind, lapply(act_res, `[[`, "sources")), min_n = trend_min_n_activation,
+    rpm_threshold = act_res[[1L]]$rpm_threshold, start_end_gap_sec = act_res[[1L]]$gap_sec, speed_q = act_res[[1L]]$speed_q) else NULL,
   xlsx_name = out_name("response_trend", "xlsx", trend_tag, run_stamp)
 )
 

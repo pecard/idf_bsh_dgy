@@ -17,7 +17,7 @@ mk_track <- function(id, d0, speed) data.table(track_id = id, timestamp = mk(7) 
 track_dt_test <- rbind(mk_track("a", 400, 10), mk_track("b", 200, 10), mk_track("c", 500, 12))
 
 o <- build_activation_orders(curtl_dt_test, scada_dt_test, track_dt_test, "FARM1", tz, start_end_gap_sec = 5, rpm_threshold = 2)
-stopifnot(nrow(o$duration) == 3L, all(o$duration$duration_sec == c(120, 60, 180)), o$duration$week_start[1] == as.Date("2026-07-06"),
+stopifnot(nrow(o$orders) == 3L, !"duration_sec" %in% names(o$orders), o$orders$week_start[1] == as.Date("2026-07-06"),
           nrow(o$safe) == 3L, setequal(o$safe$x2d, c(400, 200, 500)), all(o$safe$farm == "FARM1"),
           all(c("dist_margin_m", "status", "week_start") %in% names(o$safe)))
 ## T1 (40 s ate 2 rpm... ) margem = x2d - tempo * velocidade: ave "b" a 200 m com paragem em ~36 s a 10 m/s -> critico
@@ -25,35 +25,35 @@ stopifnot(o$safe[track_id == "b", status] == "Crit", o$safe[track_id == "a", sta
 
 ## sem tracks / sem ordens: devolve tabelas vazias sem falhar
 oe <- build_activation_orders(curtl_dt_test, scada_dt_test, track_dt_test[0], "FARM1", tz)
-stopifnot(nrow(oe$duration) == 3L, nrow(oe$safe) == 0L)
+stopifnot(nrow(oe$orders) == 3L, nrow(oe$safe) == 0L)
 oz <- build_activation_orders(curtl_dt_test[0], scada_dt_test, track_dt_test, "FARM1", tz)
-stopifnot(nrow(oz$duration) == 0L, nrow(oz$safe) == 0L)
+stopifnot(nrow(oz$orders) == 0L, nrow(oz$safe) == 0L)
 
-## dois parques: o 2.o parque com as mesmas ordens deslocadas (duracoes maiores)
-o2 <- build_activation_orders(curtl_dt_test[, end := end + 60], scada_dt_test, track_dt_test, "FARM2", tz, start_end_gap_sec = 5)
-dur_all <- rbind(o$duration, o2$duration); safe_all <- rbind(o$safe, o2$safe)
+## dois parques
+o2 <- build_activation_orders(curtl_dt_test, scada_dt_test, track_dt_test, "FARM2", tz, start_end_gap_sec = 5)
+ord_all <- rbind(o$orders, o2$orders); safe_all <- rbind(o$safe, o2$safe)
 grid <- response_week_grid(as.POSIXct("2026-07-01", tz = tz), as.POSIXct("2026-07-31 23:59:59", tz = tz), tz)
 wd <- weekly_activation_summary(safe_all, "x2d", grid, c("FARM1", "FARM2"))
 stopifnot(nrow(wd) == 2L * nrow(grid), wd[farm == "FARM1" & week_start == as.Date("2026-07-06"), n] == 2L,
           wd[farm == "FARM1" & week_start == as.Date("2026-07-06"), median] == 450,                  # mediana de 400 e 500
           wd[farm == "FARM1" & week_start == as.Date("2026-07-27"), n] == 0L, is.na(wd[farm == "FARM1" & week_start == as.Date("2026-07-27"), median]))
-wdu <- weekly_activation_summary(dur_all, "duration_sec", grid, c("FARM1", "FARM2"))
-stopifnot(wdu[farm == "FARM2" & week_start == as.Date("2026-07-06"), median] == 210, wdu[farm == "FARM1" & week_start == as.Date("2026-07-06"), median] == 150)
 wm <- weekly_activation_summary(safe_all, "dist_margin_m", grid, c("FARM1", "FARM2"))
 wc <- weekly_critical_share(safe_all, grid, c("FARM1", "FARM2"))
 cw <- wc[farm == "FARM1" & week_start == as.Date("2026-07-13")]
 stopifnot(cw$n == 1L, cw$n_crit == 1L, cw$pct_crit == 100, cw$ci_low > 0, cw$ci_low < 100, is.na(wc[farm == "FARM1" & week_start == as.Date("2026-07-27"), pct_crit]))
-ov <- overall_activation_summary(dur_all, "duration_sec", c("FARM1", "FARM2", "FARM3"))
+ov <- overall_activation_summary(safe_all, "x2d", c("FARM1", "FARM2", "FARM3"))
 stopifnot(ov[farm == "FARM1", n] == 3L, ov[farm == "FARM3", n] == 0L, is.na(ov[farm == "FARM3", median]))
+mon_test <- monthly_activation_summary(ord_all, safe_all, tz)
+stopifnot(mon_test[farm == "FARM1" & month == "2026-07", orders] == 3L, mon_test[farm == "FARM1" & month == "2026-07", orders_with_track] == 3L,
+          mon_test[farm == "FARM1" & month == "2026-07", critical_n] == sum(o$safe$status == "Crit"), !"duration_median_sec" %in% names(mon_test))
 
-for (p in list(plot_activation_distance(wd, 2), plot_curtailment_duration(wdu, 2, show_band = FALSE), plot_safety_margin(wm, wc, 2))) {
-  stopifnot(inherits(p, "ggplot")); ggsave(tempfile(fileext = ".png"), p, width = 8, height = 6)
-}
+p_comb <- plot_activation_combined(wd, wm, wc, 2)
+stopifnot(inherits(p_comb, "ggplot"), setequal(levels(p_comb$data$panel), c("Activation distance (m)", "Safety margin (m)", "Critical orders (%)", "Orders (n)")))
+ggsave(tempfile(fileext = ".png"), p_comb, width = 8, height = 7)
+ggsave(tempfile(fileext = ".png"), plot_activation_combined(wd, wm, wc, 2, show_band = FALSE), width = 8, height = 7)
 wempty <- weekly_activation_summary(safe_all[0], "x2d", grid, c("FARM1", "FARM2"))
-ggsave(tempfile(fileext = ".png"), plot_activation_distance(wempty, 2), width = 8, height = 5)    # sem dados: nao falha
-for (m in c("distance", "duration", "margin")) {
-  tx <- activation_standalone_text(m, 10, TRUE); sp <- response_trend_standalone(plot_activation_distance(wd, 2), tx)
-  stopifnot(grepl("Priority species", tx$notes), identical(sp$labels$title, tx$title))
-}
-stopifnot(grepl("Wilson", activation_legend_margin(10, TRUE)), !grepl("Band", activation_legend_duration(10, FALSE)))
+ggsave(tempfile(fileext = ".png"), plot_activation_combined(wempty, weekly_activation_summary(safe_all[0], "dist_margin_m", grid, c("FARM1", "FARM2")),
+                                                            weekly_critical_share(safe_all[0], grid, c("FARM1", "FARM2")), 2), width = 8, height = 7)   # sem dados: nao falha
+tx <- activation_standalone_text(10, TRUE); sp <- response_trend_standalone(p_comb, tx)
+stopifnot(grepl("Priority species", tx$notes), identical(sp$labels$title, tx$title), grepl("Wilson", activation_legend_combined(10, TRUE)), !grepl("Bands", activation_legend_combined(10, FALSE)))
 cat("test_curtailment_activation_trend OK\n")

@@ -50,7 +50,7 @@ ini_cmp <- as.POSIXct(format(ini, "%Y-%m-%d %H:%M:%S"), tz = "UTC"); end_cmp <- 
 datasets <- list(
   SCADA = list(pattern = scada_pattern, reader = read_csv_times, raw_time = "logtimestamp", time = "datetime", cache = "scada_dt_unfilt.fst", check_ncol = TRUE),
   Curtailments = list(pattern = curtailments_pattern, reader = read_xlsx_times, raw_time = "start", time = "start", cache = "curtl_dt_unfilt.fst", check_ncol = FALSE),
-  ## tracks: a distancia de ativacao/margem (run_activation_trend.R) precisam do track de cada ordem
+  ## tracks: a distancia de ativacao/margem (seccao de ativacao de run_response_trend.R) precisam do track de cada ordem
   Tracks = list(pattern = trackreport_pattern, reader = read_csv_times, raw_time = "DateTimeStamp", time = "timestamp", cache = "track_dt_unfilt.fst", check_ncol = TRUE)
 )
 
