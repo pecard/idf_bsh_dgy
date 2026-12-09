@@ -126,6 +126,14 @@ farm_orders <- function(farm) {
                                start_end_gap_sec = cx$curtailment_start_end_gap_sec, rpm_threshold = cx$safe_dist_rpm_threshold,
                                speed_trim_q = cx$safe_dist_speed_trim_q, already_slowing_rpm_threshold = cx$safe_dist_already_slowing_rpm)
   message(sprintf("%s: %d ordens com distancia de seguranca calculada (track e SCADA).", farm, nrow(o$safe)))
+  ## cobertura de tracks por mes: ordens de especies prioritarias com distancia de seguranca / total (o resto nao tem track ou SCADA)
+  mon <- function(x) format(x, "%Y-%m", tz = tz)
+  cov_m <- merge(o$duration[, .(orders = .N), by = .(month = mon(start))], o$safe[, .(with_track = .N), by = .(month = mon(start))], by = "month", all.x = TRUE)
+  cov_m[is.na(with_track), with_track := 0L]
+  cov_m[, pct := round(100 * with_track / orders)]
+  low <- cov_m[pct < 80]
+  if (nrow(low) > 0L) warning(sprintf("%s: menos de 80%% das ordens de especies prioritarias tem track/SCADA nestes meses (os graficos de distancia e margem ficam vazios ou pobres): %s. Confirmar os ficheiros TrackReport (e SCADA) -- check_response_trend_data.R mostra a cobertura de cada ficheiro.",
+                               farm, paste(sprintf("%s %d%% (%d de %d)", low$month, low$pct, low$with_track, low$orders), collapse = "; ")), call. = FALSE)
 
   fmt <- function(x) if (length(x) == 0L || all(is.na(x))) "-" else format(x, "%Y-%m-%d")
   sources <- data.frame(

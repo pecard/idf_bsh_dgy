@@ -1,5 +1,5 @@
 ##
-## Diagnostico dos dados brutos da analise de tendencia (SCADA e Curtailments): que ficheiros ha', quais sao lidos e que
+## Diagnostico dos dados brutos da analise de tendencia (SCADA, Curtailments e Tracks): que ficheiros ha', quais sao lidos e que
 ## datas cobrem -- e o que a cache em disco tem
 ##
 ## Para cada dataset:
@@ -48,8 +48,10 @@ message(sprintf("Parque %s -- periodo %s a %s -- pastas: %s", trend_farm, trend_
 ini_cmp <- as.POSIXct(format(ini, "%Y-%m-%d %H:%M:%S"), tz = "UTC"); end_cmp <- as.POSIXct(format(end, "%Y-%m-%d %H:%M:%S"), tz = "UTC")
 
 datasets <- list(
-  SCADA = list(pattern = scada_pattern, reader = read_csv_times, time = "datetime", cache = "scada_dt_unfilt.fst", check_ncol = TRUE),
-  Curtailments = list(pattern = curtailments_pattern, reader = read_xlsx_times, time = "start", cache = "curtl_dt_unfilt.fst", check_ncol = FALSE)
+  SCADA = list(pattern = scada_pattern, reader = read_csv_times, raw_time = "logtimestamp", time = "datetime", cache = "scada_dt_unfilt.fst", check_ncol = TRUE),
+  Curtailments = list(pattern = curtailments_pattern, reader = read_xlsx_times, raw_time = "start", time = "start", cache = "curtl_dt_unfilt.fst", check_ncol = FALSE),
+  ## tracks: a distancia de ativacao/margem (run_activation_trend.R) precisam do track de cada ordem
+  Tracks = list(pattern = trackreport_pattern, reader = read_csv_times, raw_time = "DateTimeStamp", time = "timestamp", cache = "track_dt_unfilt.fst", check_ncol = TRUE)
 )
 
 ## turbinas com SCADA (cache): as ordens de ficheiros Curtailments com outras turbinas (outro parque) sao descartadas pela analise
@@ -63,7 +65,7 @@ for (ds in names(datasets)) {
   files <- files[!duplicated(basename(files))]
   if (length(files) == 0L) { message(ds, ": NENHUM ficheiro encontrado com o padrao ", d$pattern); next }
   message(sprintf("%s: a ler a coluna de tempo de %d ficheiro(s) ...", ds, length(files)))
-  tbl <- flag_file_coverage(file_coverage_table(files, d$reader), ini_cmp, end_cmp, check_ncol = d$check_ncol, known_turbines = known_turbines)
+  tbl <- flag_file_coverage(file_coverage_table(files, d$reader, d$raw_time), ini_cmp, end_cmp, check_ncol = d$check_ncol, known_turbines = known_turbines)
   files_out[[ds]] <- cbind(dataset = ds, data.table::copy(tbl)[, `:=`(first = format(first, "%Y-%m-%d %H:%M"), last = format(last, "%Y-%m-%d %H:%M"))])
 
   ## por mes: ficheiros que o leitor carregaria vs cache
