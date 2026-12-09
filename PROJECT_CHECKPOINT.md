@@ -146,3 +146,5 @@ Ficheiros gerados em `/tmp/` (ex: relatório Word `build_report_en.js`, matriz d
 - run_response_trend.R: mensagens de progresso "[hh:mm:ss]" em cada passo (step()), para localizar onde uma corrida pára.
 
 - `R/data_cache.R`: `reuse_or_load_cache()` só reutiliza o objeto em memória se a cache em disco não for mais recente (atributo `cache_mtime`); caso contrário recarrega do disco. Testes em `tests/test_data_cache.R`.
+
+- `R/read_heartbeats.R`: remove duplicados por `idf` + `timestamp` (ficheiros com periodos sobrepostos/repetidos), com mensagem a indicar quantas linhas foram removidas.
