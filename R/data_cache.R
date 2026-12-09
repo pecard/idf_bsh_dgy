@@ -50,6 +50,7 @@ load_or_read_cache <- function(cache_file, read_fn, force_reread = FALSE, tz = N
       }
     }
     cat(sprintf("Cache: '%s' carregada (%d linhas).\n", cache_file, nrow(dt)))
+    data.table::setattr(dt, "cache_mtime", file.mtime(cache_file))
     return(dt)
   }
 
@@ -83,6 +84,8 @@ load_or_read_cache <- function(cache_file, read_fn, force_reread = FALSE, tz = N
   dir.create(dirname(cache_file), showWarnings = FALSE, recursive = TRUE)
   fst::write_fst(dt, cache_file)
   cat(sprintf("Cache: '%s' gravada (%d linhas).\n", cache_file, nrow(dt)))
+  dt <- data.table::as.data.table(dt)
+  data.table::setattr(dt, "cache_mtime", file.mtime(cache_file))
 
   dt
 }
@@ -113,8 +116,16 @@ load_or_read_cache <- function(cache_file, read_fn, force_reread = FALSE, tz = N
 reuse_or_load_cache <- function(current, name, cache_file, read_fn, force_reread = FALSE, tz = NULL) {
 
   if (!force_reread && !is.null(current)) {
-    cat(sprintf("Cache: '%s' ja em memoria (%d linhas) -- reutilizada sem tocar no disco.\n", name, nrow(current)))
-    return(current)
+    ## O objeto em memoria so' e' reutilizado se a cache em disco NAO for mais recente do que a que lhe deu origem (data de
+    ## modificacao registada em "cache_mtime" quando foi carregado/gravado); senao fica desatualizado, ex: a cache foi
+    ## regravada por outra corrida (releitura de ficheiros novos) depois de o objeto ter sido carregado nesta sessao.
+    mt <- attr(current, "cache_mtime")
+    stale <- file.exists(cache_file) && (is.null(mt) || isTRUE(file.mtime(cache_file) > mt))
+    if (!stale) {
+      cat(sprintf("Cache: '%s' ja em memoria (%d linhas) -- reutilizada sem tocar no disco.\n", name, nrow(current)))
+      return(current)
+    }
+    cat(sprintf("Cache: '%s' em memoria esta' desatualizada (a cache em disco e' mais recente ou nao tem data registada) -- a recarregar do disco.\n", name))
   }
 
   load_or_read_cache(cache_file, read_fn, force_reread = force_reread, tz = tz)

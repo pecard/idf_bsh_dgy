@@ -120,3 +120,23 @@ load_or_read_cache(cache_prot, function() data.table(id = 1:5), force_reread = T
 stopifnot(nrow(fst::read_fst(cache_prot)) == 5L)
 file.remove(cache_prot, cache_prot2)
 cat("\nProtecao contra cache vazia -- OK\n")
+
+## reuse_or_load_cache(): o objeto em memoria so' e' reutilizado se a cache em disco nao for mais recente
+cf_mem <- file.path(tempdir(), "test_data_cache_mem.fst"); if (file.exists(cf_mem)) file.remove(cf_mem)
+mem1 <- reuse_or_load_cache(NULL, "x", cf_mem, function() data.table(id = 1:3))
+out_same <- capture.output(mem2 <- reuse_or_load_cache(mem1, "x", cf_mem, function() stop("nao devia ler")))
+stopifnot(any(grepl("ja em memoria", out_same)), nrow(mem2) == 3L)
+## outra corrida regrava a cache (mais recente) -> o objeto em memoria fica desatualizado e e' recarregado do disco
+Sys.sleep(1.1); fst::write_fst(data.table(id = 1:7), cf_mem)
+out_stale <- capture.output(mem3 <- reuse_or_load_cache(mem1, "x", cf_mem, function() stop("nao devia reler os brutos")))
+stopifnot(any(grepl("desatualizada", out_stale)), nrow(mem3) == 7L)
+## objeto sem data registada (ex: criado por codigo antigo) tambem e' recarregado
+out_nomt <- capture.output(mem4 <- reuse_or_load_cache(data.table(id = 1:2), "x", cf_mem, function() stop("nao")))
+stopifnot(any(grepl("desatualizada", out_nomt)), nrow(mem4) == 7L)
+## sem ficheiro de cache em disco, o objeto em memoria e' sempre reutilizado
+out_nofile <- capture.output(mem5 <- reuse_or_load_cache(data.table(id = 1:2), "y", file.path(tempdir(), "nao_existe.fst"), function() stop("nao")))
+stopifnot(nrow(mem5) == 2L)
+## force_reread continua a ir aos brutos
+mem6 <- suppressMessages(reuse_or_load_cache(mem4, "x", cf_mem, function() data.table(id = 1:2), force_reread = TRUE)); stopifnot(nrow(mem6) == 2L)
+file.remove(cf_mem)
+cat("\nReutilizacao em memoria com verificacao da data da cache -- OK\n")
