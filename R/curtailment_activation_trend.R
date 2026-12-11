@@ -20,7 +20,7 @@
 ## Tabelas por ordem: `orders` (TODAS as ordens de especies prioritarias recebidas: parque, turbina, track, especie, start, end)
 ## e `safe` (as que tem track e SCADA para a distancia de seguranca: x2d, margem, estado, ...).
 ## curtl_dt: ordens de especies prioritarias (turbine, track_id, species, start, end); scada_dt; track_dt (track_id, dist, speed_ms).
-build_activation_orders <- function(curtl_dt, scada_dt, track_dt, farm, tz,
+build_activation_orders <- function(curtl_dt, scada_dt, track_dt, farm, tz, rotor_radius_m,
                                     start_end_gap_sec = 2, rpm_threshold = 2, speed_trim_q = 0.95,
                                     already_slowing_rpm_threshold = 6) {
   cu <- data.table::as.data.table(curtl_dt)
@@ -32,7 +32,7 @@ build_activation_orders <- function(curtl_dt, scada_dt, track_dt, farm, tz,
                                        avg_speed_ms = numeric(), min_safe_dist_m = numeric(), dist_margin_m = numeric(),
                                        status = character(), turbine_state = character(), week_start = as.Date(character()))
   if (nrow(cu) == 0L || nrow(track_dt) == 0L || nrow(scada_dt) == 0L) return(list(orders = ord, safe = empty_safe))
-  sd <- compute_safe_distance(cu, scada_dt, track_dt, start_end_gap_sec = start_end_gap_sec, rpm_threshold = rpm_threshold,
+  sd <- compute_safe_distance(cu, scada_dt, track_dt, rotor_radius_m = rotor_radius_m, start_end_gap_sec = start_end_gap_sec, rpm_threshold = rpm_threshold,
                               speed_trim_q = speed_trim_q, already_slowing_rpm_threshold = already_slowing_rpm_threshold)
   sd[, `:=`(farm = farm, week_start = response_week_start(start, tz))]
   list(orders = ord, safe = sd[!is.na(x2d), ..safe_cols])

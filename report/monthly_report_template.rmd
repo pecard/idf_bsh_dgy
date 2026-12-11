@@ -137,6 +137,7 @@ params:
   curtailment_example_window_after_min: !r NULL
 
   safe_dist_reference_line_m: !r NULL
+  safe_dist_rotor_radius_m: !r NULL
   safe_dist_rpm_threshold: !r NULL
   safe_dist_already_slowing_rpm: !r NULL
 
@@ -850,7 +851,7 @@ if (!is.null(params$slowest_response_examples_plot)) {
 
 # Safe Distance (KNE Methodology)
 
-Distance between the triggering track and the turbine at the moment of curtailment, compared against the KNE reference line (`r params$safe_dist_reference_line_m` m), by priority species. A turbine's estimated time-to-stop-safely uses `r params$safe_dist_rpm_threshold` rpm as the "stopped" threshold; a turbine already below `r params$safe_dist_already_slowing_rpm` rpm at the moment of the signal is treated as already slowing from a previous curtailment, not at full operating speed.
+Distance between the triggering track and the turbine at the moment of curtailment, compared against the reference line (`r params$safe_dist_reference_line_m` m, the outer cylinder of the IDF system), by priority species. Following the KNE reaction-distance concept, the minimum safe distance is the distance covered by the bird during the time the turbine takes to reach `r params$safe_dist_rpm_threshold` rpm, plus the rotor radius (`r params$safe_dist_rotor_radius_m` m), since a collision is possible as soon as the bird enters the rotor area; a turbine already below `r params$safe_dist_already_slowing_rpm` rpm at the moment of the signal is treated as already slowing from a previous curtailment, not at full operating speed.
 
 ## Overall
 
@@ -1096,7 +1097,7 @@ if (!is.null(x) && nrow(x) > 0L) {
 - The response is the first SCADA reading with an RPM at least `r pv(params$curtailment_latency_decline_pct * 100)`% below the rotor speed at the start of the order. The latency is the time from the start of the order to that reading, so its resolution is that of the SCADA readings. The mean and median latency include only the orders that reached the fall; orders that did not are counted as "No response".
 - The search window is the duration of the order plus `r pv(params$shutdown_time_buffer_sec)` s. Orders shorter than 60 s are not expected, and after an order the turbine typically needs 3 to 5 minutes to recover its speed before the order, so a response to a later order does not fall in the window.
 - The shutdown time uses a different criterion: the turbine is considered stopped when the RPM falls below `r pv(params$safe_shutdown_rpm)`, and the time to reach each RPM threshold is reported in the Shutdown Time section.
-- Safe distance: the distance between the triggering track and the turbine at the moment of the order is compared with the reference line of `r pv(params$safe_dist_reference_line_m)` m. The reaction time is the time to reach `r pv(params$safe_dist_rpm_threshold)` rpm, and the safe distance is that time multiplied by the speed of the track itself.
+- Safe distance: the distance between the triggering track and the turbine at the moment of the order is compared with the reference line of `r pv(params$safe_dist_reference_line_m)` m. The reaction time is the time to reach `r pv(params$safe_dist_rpm_threshold)` rpm, and the safe distance is that time multiplied by the speed of the track itself, plus the rotor radius (`r pv(params$safe_dist_rotor_radius_m)` m).
 
 **Short tracks, species and bird metrics**
 

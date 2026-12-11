@@ -1,13 +1,20 @@
 ##
 ## Distancia de seguranca teorica (metodologia KNE), por curtailment
 ##
+## Alinhada com KNE (2019), cap. 6.2: r_Reacao = v x (t_Klass + t_Signal + t_Trudel) + r_Rotor
+## (a ave pode colidir assim que entra na area do rotor, i.e. a ponta da pa, por
+## isso soma-se o raio do rotor). KNE (2021), cap. 3: a "Abregelzeit" e' o tempo
+## ate' ao modo de funcionamento em vazio (Trudelmodus). Aqui o tempo ate' ao
+## limiar de rpm medido no SCADA desde o inicio da ordem cobre as 3 parcelas de
+## tempo (classificacao/sinal/run-down ja' ocorreram ou estao incluidas no
+## intervalo medido); a velocidade e' a do proprio track (ver abaixo).
 ## Adaptado dos scripts originais scripts_IDF/curtailments_scada_roll_join.R
 ## (calculo), curtailments_time_to_curtail_calc.R, curtailments_threshold_dist.R
 ## e curtailments_safe_distances.R (plots).
 ##
-## Formula: min_safe_dist_m = time_to_threshold_sec * avg_speed_ms
+## Formula: min_safe_dist_m = time_to_threshold_sec * avg_speed_ms + rotor_radius_m
 ##   time_to_threshold_sec -- tempo (s) desde o sinal de curtailment ate a
-##     turbina atingir rpm_threshold (2 rpm por omissao, valor do KNE) --
+##     turbina atingir rpm_threshold (2 rpm por omissao, opcao do projeto -- o KNE nao define limiar de rpm) --
 ##     reaproveita time_to_rpm_thresholds() (R/curtailment_shutdown_time.R),
 ##     ja validado com tolerancia de match apertada (start_end_gap_sec).
 ##   avg_speed_ms -- velocidade media de voo DO PROPRIO TRACK que despoletou
@@ -51,9 +58,17 @@
 
 ## 1. Distancia de seguranca teorica, por curtailment ----
 
-compute_safe_distance <- function(curtl_dt, scada_dt, track_dt,
+compute_safe_distance <- function(curtl_dt, scada_dt, track_dt, rotor_radius_m,
                                   start_end_gap_sec = 2, rpm_threshold = 2,
                                   speed_trim_q = 0.95, already_slowing_rpm_threshold = 6) {
+
+  ## raio do rotor (KNE 2019, r_Rotor) -- obrigatorio, sem valor por omissao:
+  ## omiti-lo subestimaria a distancia minima segura
+  if (missing(rotor_radius_m) || length(rotor_radius_m) != 1L || !is.numeric(rotor_radius_m) ||
+      is.na(rotor_radius_m) || rotor_radius_m < 0) {
+    stop("compute_safe_distance(): rotor_radius_m (raio do rotor, m) e' obrigatorio, numerico >= 0 ",
+         "(definir safe_dist_rotor_radius_m nos settings do parque).")
+  }
 
   tt_dt <- time_to_rpm_thresholds(
     curtl_dt, scada_dt, thresholds = rpm_threshold, start_end_gap_sec = start_end_gap_sec
@@ -71,7 +86,8 @@ compute_safe_distance <- function(curtl_dt, scada_dt, track_dt,
   out <- merge(tt_dt, track_speed_dt, by = "track_id", all.x = TRUE)
   out <- merge(out, track_dist_dt, by = "track_id", all.x = TRUE)
 
-  out[, min_safe_dist_m := time_to_threshold_sec * avg_speed_ms]
+  out[, rotor_radius_m := rotor_radius_m]
+  out[, min_safe_dist_m := time_to_threshold_sec * avg_speed_ms + rotor_radius_m]
   out[, dist_margin_m := x2d - min_safe_dist_m]
   out[, status := fifelse(
     is.na(dist_margin_m), NA_character_,
@@ -153,7 +169,7 @@ plot_safe_distance_hist <- function(safe_dist_dt, species_sel = NULL, ref_line_m
     geom_histogram(binwidth = 50, boundary = 0, colour = "grey") +
     labs(
       x = "Calculated theoretical safe distance (m)", y = "Count",
-      title = "Distribution of theoretical safe distances (KNE method)"
+      title = "Distribution of theoretical safe distances (KNE-based method)"
     ) +
     geom_vline(xintercept = ref_line_m, linetype = "dashed") +
     theme_bw()

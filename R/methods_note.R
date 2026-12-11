@@ -60,7 +60,7 @@ methods_setting_names <- c(
   "shutdown_time_thresholds", "shutdown_time_low_cut", "shutdown_time_high_cut", "shutdown_time_buffer_sec",
   "curtailment_example_n", "curtailment_example_window_before_min", "curtailment_example_window_after_min",
   "response_timeline_unit",
-  "safe_dist_rpm_threshold", "safe_dist_speed_trim_q", "safe_dist_reference_line_m", "safe_dist_already_slowing_rpm",
+  "safe_dist_rpm_threshold", "safe_dist_speed_trim_q", "safe_dist_reference_line_m", "safe_dist_rotor_radius_m", "safe_dist_already_slowing_rpm",
   "id_transition_late_time_sec", "track_proximity_threshold_m",
   "flight_min_track_points", "flight_speed_ms_min", "flight_speed_ms_max", "riskHeight_lower", "riskHeight_upper",
   "min_individuals_bin_min", "min_individuals_merge_dist_m", "prioritysp"
@@ -161,7 +161,7 @@ methods_fig_response <- function(v) {
 
 
 ## Distancia de seguranca: x2d no 1.o registo, distancia minima segura = tempo ate ao limiar x velocidade do track,
-## margem = x2d - distancia minima segura, linha de referencia KNE (esquema 1-D ao longo da linha de aproximacao).
+## margem = x2d - distancia minima segura, linha de referencia (outer cylinder IDF) (esquema 1-D ao longo da linha de aproximacao).
 methods_fig_safe_distance <- function(v) {
   ref <- v$safe_dist_reference_line_m
   safe <- ref * 0.55
@@ -177,8 +177,8 @@ methods_fig_safe_distance <- function(v) {
     ggplot2::geom_point(data = data.frame(x = rep(0, 2), y = c(2, 1)), ggplot2::aes(x, y), shape = 17, size = 4, colour = .col_neu) +
     ggplot2::geom_text(data = cases, ggplot2::aes(x = 0, y = y + 0.38, label = lab), hjust = 0, size = 3) +
     ggplot2::geom_text(data = cases, ggplot2::aes(x = x2d, y = y - 0.22, label = "bird at the first record (x2d)"), size = 2.8) +
-    ggplot2::annotate("text", x = safe, y = 0.35, label = sprintf("minimum safe distance\n= time to %s rpm x track speed", v$safe_dist_rpm_threshold), colour = .col_bad, size = 3) +
-    ggplot2::annotate("text", x = ref, y = 0.35, label = sprintf("KNE reference line\n(%s m)", ref), colour = .col_ref, size = 3, hjust = 0.5) +
+    ggplot2::annotate("text", x = safe, y = 0.35, label = sprintf("minimum safe distance = time to %s rpm\nx track speed + rotor radius", v$safe_dist_rpm_threshold), colour = .col_bad, size = 3) +
+    ggplot2::annotate("text", x = ref, y = 0.35, label = sprintf("reference line\n(%s m)", ref), colour = .col_ref, size = 3, hjust = 0.5) +
     ggplot2::annotate("text", x = 0, y = 0.35, label = "turbine", colour = .col_neu, size = 3) +
     ggplot2::scale_x_continuous(limits = c(-30, ref * 1.12)) + ggplot2::scale_y_continuous(limits = c(0.1, 2.7)) +
     ggplot2::scale_colour_identity() +

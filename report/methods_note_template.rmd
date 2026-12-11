@@ -244,19 +244,19 @@ Rotor-speed profiles of individual orders, from `r v$curtailment_example_window_
 
 # Safe Distance (KNE Methodology)
 
-**Purpose.** To compare the distance of the bird to the turbine when the order is triggered with the distance the bird would cover while the turbine slows down, following the safe-distance concept of the KNE checklist.
+**Purpose.** To compare the distance of the bird to the turbine when the order is triggered with the distance the bird would cover while the turbine slows down, following the reaction-distance concept of KNE (2019), Section 6.2, and the safe-distance concept of the KNE checklist.
 
 **Calculation.** For each curtailment with a track in the track data:
 
 1. *Time to threshold*, $T_{<r,c}$: time from the start of the order to the first SCADA reading below `r v$safe_dist_rpm_threshold` rpm, with the same baseline rule as in section 6 (reading up to `r v$curtailment_start_end_gap_sec` s before the start) and the search window limited to the duration of the order. The cut-in filter of section 6 is not applied here.
 2. *Track speed*, $\bar{v}_c$: mean of the speeds between consecutive records of the track that triggered the order, using only speeds greater than zero and below the `r pct(v$safe_dist_speed_trim_q)` quantile of the speeds of that track, to limit the influence of outliers.
-3. *Minimum safe distance*: distance travelled by the bird during the time to threshold, at the speed of its own track.
+3. *Minimum safe distance*: distance travelled by the bird during the time to threshold, at the speed of its own track, plus the rotor radius $R$ (`r v$safe_dist_rotor_radius_m` m), since a collision is possible as soon as the bird enters the rotor area (KNE, 2019: $r_{reaction} = v \times (t_{class} + t_{signal} + t_{rundown}) + r_{rotor}$).
 4. *Distance at the order*, $x2d_c$: horizontal distance between the bird and the turbine at the first record of the track, as an approximation of the moment of the order.
 5. *Margin* and *status*: the order is *OK* when the margin is positive and *Crit* when it is zero or negative (Figure 4).
 
-$$d_{safe,c} = T_{<r,c} \times \bar{v}_c, \qquad margin_c = x2d_c - d_{safe,c}$$
+$$d_{safe,c} = T_{<r,c} \times \bar{v}_c + R, \qquad margin_c = x2d_c - d_{safe,c}$$
 
-The distances are compared with the KNE reference line of `r v$safe_dist_reference_line_m` m. The turbine state at the order is *already slowing* when $RPM_0$ is below `r v$safe_dist_already_slowing_rpm` rpm (the turbine was slowing down from a previous order) and *full speed* otherwise.
+The distances are compared with a reference line of `r v$safe_dist_reference_line_m` m, the outer cylinder of the IDF system; the rpm threshold and the reference line are project options, not values defined by KNE. The turbine state at the order is *already slowing* when $RPM_0$ is below `r v$safe_dist_already_slowing_rpm` rpm (the turbine was slowing down from a previous order) and *full speed* otherwise.
 
 ```{r fig-safe-distance, fig.cap="Figure 4. Safe-distance criterion: distance at the first track record, minimum safe distance and margin (schematic, synthetic data)."}
 figs$safe_distance
@@ -373,8 +373,9 @@ rows <- list(
   c("6.4", "Minutes before the start of the order shown in the profile", fmt_val(v$curtailment_example_window_before_min)),
   c("6.4", "Minutes after the start of the order shown in the profile", fmt_val(v$curtailment_example_window_after_min)),
   c("7", "Threshold of time to rpm for the safe distance (rpm)", fmt_val(v$safe_dist_rpm_threshold)),
+  c("7", "Rotor radius added to the minimum safe distance (m)", fmt_val(v$safe_dist_rotor_radius_m)),
   c("7", "Quantile that trims the track speed", fmt_val(v$safe_dist_speed_trim_q)),
-  c("7", "KNE reference line (m)", fmt_val(v$safe_dist_reference_line_m)),
+  c("7", "Reference line, IDF outer cylinder (m)", fmt_val(v$safe_dist_reference_line_m)),
   c("7", "Start rpm below which the turbine is 'already slowing' (rpm)", fmt_val(v$safe_dist_already_slowing_rpm)),
   c("8", "Time criterion of a late curtailment (s)", fmt_val(v$id_transition_late_time_sec)),
   c("8", "Distance criterion of a late curtailment (m)", fmt_val(v$track_proximity_threshold_m)),

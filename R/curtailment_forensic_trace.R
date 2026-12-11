@@ -61,7 +61,7 @@ find_high_curtailment_days <- function(curtl_dt, turbine_id, min_curtailments = 
 ## 1.b Dias candidatos -- turbinas/dias com pelo menos 1 curtailment de
 ##     resposta tardia (mais arriscados: a ave pode atingir a zona do rotor
 ##     ainda a girar demasiado depressa). Usa time_to_threshold_sec de
-##     safe_dist_dt (o limiar KNE, 2rpm por omissao -- ver
+##     safe_dist_dt (o limiar de 2 rpm por omissao, opcao do projeto -- ver
 ##     R/curtailment_safe_distance.R) -- nao precisa de tt_dt.
 ##     turbine_id = NULL (omissao) procura em todas as turbinas de safe_dist_dt.
 

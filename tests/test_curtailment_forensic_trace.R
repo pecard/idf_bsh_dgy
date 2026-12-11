@@ -129,7 +129,7 @@ curtl_all <- rbindlist(list(curtl_a, curtl_b, curtl_c, curtl_h, curtl_d, curtl_e
 track_all <- rbindlist(list(track_a, track_b, track_c, track_h, track_d, track_e))
 
 tt_dt <- time_to_rpm_thresholds(curtl_all, scada_all, thresholds = c(2, 1), start_end_gap_sec = 2)
-safe_dist_dt <- compute_safe_distance(curtl_all, scada_all, track_all,
+safe_dist_dt <- compute_safe_distance(curtl_all, scada_all, track_all, rotor_radius_m = 0,
                                       start_end_gap_sec = 2, rpm_threshold = 2, speed_trim_q = 0.95)
 
 
@@ -265,7 +265,7 @@ track_i <- data.table(
 )
 
 tt_dt_i       <- time_to_rpm_thresholds(curtl_i, scada_i, thresholds = c(2, 1))
-safe_dist_dt_i <- compute_safe_distance(curtl_i, scada_i, track_i)
+safe_dist_dt_i <- compute_safe_distance(curtl_i, scada_i, track_i, rotor_radius_m = 0)
 
 days_tz <- find_high_curtailment_days(curtl_i, "TFOR1", min_curtailments = 1)
 cat("\n===== Deteccao automatica de timezone (Asia/Samarkand, sem passar tz=) =====\n")
@@ -330,7 +330,7 @@ curtl_slow_all  <- rbindlist(list(curtl_j, curtl_j2, curtl_k, curtl_l))
 scada_slow_all  <- rbindlist(list(scada_j, scada_j2, scada_k, scada_l))
 track_slow_all  <- rbindlist(list(track_j, track_j2, track_k, track_l))
 
-safe_dist_dt_slow <- compute_safe_distance(curtl_slow_all, scada_slow_all, track_slow_all,
+safe_dist_dt_slow <- compute_safe_distance(curtl_slow_all, scada_slow_all, track_slow_all, rotor_radius_m = 0,
                                            start_end_gap_sec = 2, rpm_threshold = 2, speed_trim_q = 0.95)
 
 slow_days <- find_slow_response_days(safe_dist_dt_slow, min_time_sec = 90)

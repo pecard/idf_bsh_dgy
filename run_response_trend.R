@@ -224,7 +224,7 @@ if (isTRUE(trend_include_activation)) {
 
     ## so' os tracks das ordens em analise (poupa memoria: o dataset de tracks e' o maior)
     track_f <- as.data.table(track_unfilt)[track_id %in% curtl_prio$track_id]
-    o <- build_activation_orders(curtl_prio, scada_f, track_f, farm, tz,
+    o <- build_activation_orders(curtl_prio, scada_f, track_f, farm, tz, rotor_radius_m = cx$safe_dist_rotor_radius_m,
                                  start_end_gap_sec = cx$curtailment_start_end_gap_sec, rpm_threshold = cx$safe_dist_rpm_threshold,
                                  speed_trim_q = cx$safe_dist_speed_trim_q, already_slowing_rpm_threshold = cx$safe_dist_already_slowing_rpm)
     message(sprintf("%s: %d ordens com distancia de seguranca calculada (track e SCADA).", farm, nrow(o$safe)))

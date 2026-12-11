@@ -41,7 +41,7 @@ if (nzchar(Sys.which("pandoc")) || rmarkdown::pandoc_available()) {
   txt <- system2("pandoc", c(shQuote(out), "-t", "plain", "--wrap=none"), stdout = TRUE, stderr = FALSE)
   txt <- paste(txt, collapse = "\n")
   stopifnot(!grepl("\\bNA\\b|NULL|`r ", txt), grepl("1000 m", txt), grepl("20, 30, 40 and 60 s", txt), grepl("2, 1 and 0 rpm", txt),
-            grepl("Steppe-Eagle", txt), grepl("KNE reference line of 600 m", txt))
+            grepl("Steppe-Eagle", txt), grepl("reference line of 600 m", txt))
   ## parametros do template todos declarados no YAML (erro de render se faltar) -- ja coberto pelo render acima
 }
 cat("\nNota metodologica -- OK\n")

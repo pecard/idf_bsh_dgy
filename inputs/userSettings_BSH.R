@@ -303,15 +303,16 @@ curtailment_cutin_rpm <- 3
 
 ## -- 3.7. Safe distance (metodologia KNE) --
 
-safe_dist_rpm_threshold  <- 2   # rpm; "tempo ate parar em seguranca" usado na formula do KNE (distinto de safe_shutdown_rpm)
+safe_dist_rpm_threshold  <- 2   # rpm; "tempo ate parar em seguranca" opcao do projeto (o KNE nao define limiar); "tempo ate parar em seguranca" (distinto de safe_shutdown_rpm)
 safe_dist_speed_trim_q   <- 0.95 # percentil de corte de outliers na velocidade de voo do track
-safe_dist_reference_line_m <- 600 # em metros; linha de referencia nos plots -- POR CONFIRMAR/AJUSTAR
+safe_dist_reference_line_m <- 600 # em metros; linha de referencia nos plots -- opcao do projeto, alinhada com o outer cylinder da IDF
 
 # rpm; abaixo deste valor no momento do disparo, considera-se que a turbina ja
 # estava a abrandar/recuperar de outro curtailment (turbine_state =
 # "already_slowing"), distinto do cenario mais gravoso de velocidade normal de
 # operacao ("full_speed") -- operacional normal ~10-12 rpm
 safe_dist_already_slowing_rpm <- 6
+safe_dist_rotor_radius_m   <- NA_real_ # m; raio do rotor (KNE 2019, r_Rotor) somado a distancia minima segura -- OBRIGATORIO, PREENCHER (compute_safe_distance() para se for NA)
 
 
 ## -- 4. Fatality investigation (cross-cutting: 3.1 + 3.5-3.7 + 4) --

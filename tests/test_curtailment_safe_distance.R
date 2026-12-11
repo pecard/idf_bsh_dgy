@@ -147,7 +147,7 @@ scada_all <- rbindlist(list(scada_a, scada_b, scada_c, scada_d, scada_e, scada_f
 curtl_all <- rbindlist(list(curtl_a, curtl_b, curtl_c, curtl_d, curtl_e, curtl_f, curtl_g))
 track_all <- rbindlist(list(track_a, track_b, track_c, track_d, track_e, track_f, track_g))
 
-safe_dist_dt <- compute_safe_distance(curtl_all, scada_all, track_all,
+safe_dist_dt <- compute_safe_distance(curtl_all, scada_all, track_all, rotor_radius_m = 0,
                                       start_end_gap_sec = 2, rpm_threshold = 2, speed_trim_q = 0.95)
 
 
@@ -272,3 +272,27 @@ safe_dist_dt[order(-time_to_threshold_sec)][1:10,
 plot_safe_distance_hist(safe_dist_dt, species_sel = prioritysp, facet = FALSE)
 summary_tt_by_turbine  # se ainda tiveres em memoria da seccao 3.6, para comparar
 safe_dist_dt[time_to_threshold_sec < 10, .N]
+
+
+## Raio do rotor (KNE 2019, r_Rotor): min_safe_dist_m = tempo x velocidade + raio ----
+cat("\n===== Verificacao: rotor_radius_m soma-se a distancia minima segura =====\n")
+safe_dist_rotor <- compute_safe_distance(curtl_all, scada_all, track_all, rotor_radius_m = 77.5,
+                                         start_end_gap_sec = 2, rpm_threshold = 2, speed_trim_q = 0.95)
+cmp_rotor <- merge(safe_dist_dt[, .(track_id, d0 = min_safe_dist_m, m0 = dist_margin_m)],
+                   safe_dist_rotor[, .(track_id, d1 = min_safe_dist_m, m1 = dist_margin_m, r = rotor_radius_m)], by = "track_id")
+cmp_rotor <- cmp_rotor[!is.na(d0)]
+rotor_ok <- nrow(cmp_rotor) > 0 && all(abs(cmp_rotor$d1 - cmp_rotor$d0 - 77.5) < 1e-9) &&
+  all(abs(cmp_rotor$m0 - cmp_rotor$m1 - 77.5) < 1e-9) && all(cmp_rotor$r == 77.5)
+cat(sprintf("Distancia +77.5 m e margem -77.5 m em todos os casos calculaveis -- %s\n", if (rotor_ok) "OK" else "FALHOU"))
+stopifnot(rotor_ok)
+## TSG1 (OK com raio 0): 32.175 + 77.5 = 109.675; margem 150 - 109.675 = 40.325 -> continua OK
+## TSE1: 54.45 + 77.5 = 131.95; margem 200 - 131.95 = 68.05 -> continua OK
+stopifnot(abs(safe_dist_rotor[track_id == "TSG1", min_safe_dist_m] - 109.675) < 0.05,
+          safe_dist_rotor[track_id == "TSG1", status] == "OK")
+
+## raio em falta / NA / negativo -> erro explicito (nunca assumir 0 em silencio)
+err_missing <- tryCatch({compute_safe_distance(curtl_all, scada_all, track_all); "sem erro"}, error = function(e) "erro")
+err_na      <- tryCatch({compute_safe_distance(curtl_all, scada_all, track_all, rotor_radius_m = NA_real_); "sem erro"}, error = function(e) "erro")
+err_neg     <- tryCatch({compute_safe_distance(curtl_all, scada_all, track_all, rotor_radius_m = -1); "sem erro"}, error = function(e) "erro")
+stopifnot(err_missing == "erro", err_na == "erro", err_neg == "erro")
+cat("rotor_radius_m ausente/NA/negativo gera erro -- OK\n")

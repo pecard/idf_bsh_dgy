@@ -289,6 +289,7 @@ safe_dist_rpm_threshold  <- 2
 safe_dist_speed_trim_q   <- 0.95
 safe_dist_reference_line_m <- 600
 safe_dist_already_slowing_rpm <- 6
+safe_dist_rotor_radius_m   <- NA_real_ # m; raio do rotor (KNE 2019, r_Rotor) somado a distancia minima segura -- OBRIGATORIO, PREENCHER (compute_safe_distance() para se for NA)
 
 
 ## -- 9. Bi-directional ID transitions (P<->NP) --

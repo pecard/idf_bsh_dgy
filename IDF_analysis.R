@@ -1311,6 +1311,7 @@ if (exists("scada_dt") && isTRUE(run_sections$curtailment_response)) { #Apenas c
   
   safe_dist_dt <- compute_safe_distance(
     curtl_scada_dt, scada_dt, track_dt,
+    rotor_radius_m = safe_dist_rotor_radius_m,
     start_end_gap_sec = curtailment_start_end_gap_sec,
     rpm_threshold = safe_dist_rpm_threshold,
     speed_trim_q = safe_dist_speed_trim_q,
@@ -2674,6 +2675,7 @@ report_params <- list(
   curtailment_example_window_after_min  = curtailment_example_window_after_min,
   
   safe_dist_reference_line_m   = safe_dist_reference_line_m,
+  safe_dist_rotor_radius_m     = safe_dist_rotor_radius_m,
   safe_dist_rpm_threshold        = safe_dist_rpm_threshold,
   safe_dist_already_slowing_rpm  = safe_dist_already_slowing_rpm,
   

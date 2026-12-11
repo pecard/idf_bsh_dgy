@@ -16,7 +16,7 @@ curtl_dt_test <- data.table(turbine = c("T1", "T1", "T2"), track_id = c("a", "b"
 mk_track <- function(id, d0, speed) data.table(track_id = id, timestamp = mk(7) + 0:3, dist = d0 - 20 * (0:3), speed_ms = speed + c(0, 0.1, 0.2, 0.3))
 track_dt_test <- rbind(mk_track("a", 400, 10), mk_track("b", 200, 10), mk_track("c", 500, 12))
 
-o <- build_activation_orders(curtl_dt_test, scada_dt_test, track_dt_test, "FARM1", tz, start_end_gap_sec = 5, rpm_threshold = 2)
+o <- build_activation_orders(curtl_dt_test, scada_dt_test, track_dt_test, "FARM1", tz, rotor_radius_m = 0, start_end_gap_sec = 5, rpm_threshold = 2)
 stopifnot(nrow(o$orders) == 3L, !"duration_sec" %in% names(o$orders), o$orders$week_start[1] == as.Date("2026-07-06"),
           nrow(o$safe) == 3L, setequal(o$safe$x2d, c(400, 200, 500)), all(o$safe$farm == "FARM1"),
           all(c("dist_margin_m", "status", "week_start") %in% names(o$safe)))
@@ -24,13 +24,13 @@ stopifnot(nrow(o$orders) == 3L, !"duration_sec" %in% names(o$orders), o$orders$w
 stopifnot(o$safe[track_id == "b", status] == "Crit", o$safe[track_id == "a", status] == "OK")
 
 ## sem tracks / sem ordens: devolve tabelas vazias sem falhar
-oe <- build_activation_orders(curtl_dt_test, scada_dt_test, track_dt_test[0], "FARM1", tz)
+oe <- build_activation_orders(curtl_dt_test, scada_dt_test, track_dt_test[0], "FARM1", tz, rotor_radius_m = 0)
 stopifnot(nrow(oe$orders) == 3L, nrow(oe$safe) == 0L)
-oz <- build_activation_orders(curtl_dt_test[0], scada_dt_test, track_dt_test, "FARM1", tz)
+oz <- build_activation_orders(curtl_dt_test[0], scada_dt_test, track_dt_test, "FARM1", tz, rotor_radius_m = 0)
 stopifnot(nrow(oz$orders) == 0L, nrow(oz$safe) == 0L)
 
 ## dois parques
-o2 <- build_activation_orders(curtl_dt_test, scada_dt_test, track_dt_test, "FARM2", tz, start_end_gap_sec = 5)
+o2 <- build_activation_orders(curtl_dt_test, scada_dt_test, track_dt_test, "FARM2", tz, rotor_radius_m = 0, start_end_gap_sec = 5)
 ord_all <- rbind(o$orders, o2$orders); safe_all <- rbind(o$safe, o2$safe)
 grid <- response_week_grid(as.POSIXct("2026-07-01", tz = tz), as.POSIXct("2026-07-31 23:59:59", tz = tz), tz)
 wd <- weekly_activation_summary(safe_all, "x2d", grid, c("FARM1", "FARM2"))
