@@ -1,0 +1,403 @@
+---
+title: "`r params$title`"
+output: word_document
+params:
+  title: "IDF Monthly Reports: Methods"
+  project_refs: ""
+  document_date: ""
+  authors: ""
+  code_version: ""
+  v: !r NULL
+  figs: !r NULL
+  farm_differs: !r NULL
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, warning = FALSE, message = FALSE, fig.width = 6.3, fig.height = 3.4, dpi = 150)
+v <- params$v
+figs <- params$figs
+fl <- function(x, conj = "and") {
+  x <- as.character(x)
+  if (length(x) <= 1L) return(x)
+  paste0(paste(x[-length(x)], collapse = ", "), " ", conj, " ", x[length(x)])
+}
+## flextable com o estilo simples dos restantes relatorios
+tbl <- function(x, widths_cm = NULL, font_size = 9) {
+  ft <- flextable::flextable(x) |>
+    flextable::theme_box() |>
+    flextable::bg(part = "header", bg = "gray85") |>
+    flextable::bold(part = "header") |>
+    flextable::fontsize(size = font_size, part = "all") |>
+    flextable::valign(valign = "center", part = "all") |>
+    flextable::autofit()
+  if (!is.null(widths_cm)) ft <- flextable::width(ft, j = seq_along(widths_cm), width = widths_cm, unit = "cm")
+  ft
+}
+pct <- function(x) paste0(format(x * 100, trim = TRUE), "%")
+```
+
+<!--
+Nota metodologica dos relatorios mensais (BSH/DGY). Os headings (#, ##, ###) repetem os do relatorio mensal
+(report/monthly_report_template.rmd), na mesma ordem, para a numeracao automatica do reference_docx coincidir com a
+dos relatorios (ex: "6.2 Shutdown Time" aqui e no mensal). Todos os valores numericos vem de `v` (lidos dos ficheiros
+de settings por read_setting_values(), R/methods_note.R) -- nao escrever limiares a mao neste ficheiro. Texto do
+documento em ingles; comentarios em portugues.
+-->
+
+**`r params$project_refs`**
+
+Document: methods of the monthly IDF reports
+
+Document date: `r params$document_date`
+
+Authors: `r params$authors`
+
+Code version: `r params$code_version`
+
+This document describes the methods used to produce the monthly IDF reports of the wind farms above. The methods are the same for every reporting month and for both wind farms; the values of all parameters are listed in the Annex. The sections of this document follow the numbering and titles of the monthly report, so that section *n* here describes section *n* of the report. The monthly reports present the metrics without interpretation; this document describes how each metric is obtained and does not interpret results.
+
+---
+
+# Data Universe and Time Span
+
+## Row Counts and Date Range
+
+**Data sources.** Four datasets exported from the IDF portal are used: tracks (TrackReport files: one record per detected position of a bird track), curtailments (one record per curtailment order issued by an IDF unit to a turbine), SCADA (turbine readings, of which the rotor speed in rpm is used) and heartbeats (the periodic status messages of each IDF unit). The raw files are read from the project data folder and stored in a local cache, so that each monthly report reads the full period available and then restricts it to the reporting month.
+
+**Loading.**
+
+- All times in the source files are local time of the wind farm (`r v$proj_timezone`) and are read as such, without time shift.
+- Files with identical content but different names are read once. Records repeated in more than one file are removed, keeping the first occurrence; a record is identified by track and timestamp (tracks), turbine, variable and timestamp (SCADA), turbine, start, end and track (curtailments), and IDF unit and timestamp (heartbeats).
+- Tracks with a coordinate equal to zero in any record are discarded entirely.
+
+**Reporting period.** Tracks and heartbeats are selected by timestamp and curtailments by the start of the order, within the calendar month of the report. SCADA is selected within the intersection of the month and the fixed period for which SCADA data are available, defined in the settings of each wind farm. Rotor speed is evaluated only for turbines with SCADA data in that period (`turbinas_scada = "all"` selects every turbine with SCADA data in the period).
+
+**Table of quantities.** For each dataset the table gives the number of rows, the first and last timestamp and the elapsed time between them, in days. The SCADA row is a farm-wide summary; the coverage of individual turbines is given in section 1.2.1.
+
+## Temporal Coverage
+
+The temporal coverage plot shows, for each dataset and each calendar day of the month, whether at least one record exists on that day. It identifies gaps inside the period that the minimum and maximum timestamps of section 1.1 do not show.
+
+### SCADA Coverage by Turbine
+
+SCADA is collected and downloaded turbine by turbine, so coverage can differ between turbines. For each turbine, the number of days of the month with at least one SCADA record is counted and the turbine is assigned one category, by this order of precedence:
+
+- *No SCADA this month*: no day with data;
+- *Full coverage*: data on every day of the month;
+- *Ends early*: data end before the last day of the month;
+- *Partial (gaps within month)*: data until the end of the month, with days missing.
+
+The curtailment and SCADA overlap table gives, for each turbine with data on both sides, the percentage of days of the month with curtailment records and with SCADA records. Turbines without SCADA data cannot be assessed in sections 6 and 7.
+
+# System Availability (Heartbeats)
+
+**Purpose.** To quantify, for each IDF unit, the proportion of daylight monitoring time in which the unit was not reporting.
+
+**Inputs.** Heartbeats of all IDF units, the sunrise and sunset of each day computed from the project coordinates (R package *suncalc*), the curtailments and the SCADA records.
+
+**Offline interval.** An IDF unit sends a heartbeat about every `r v$heartbeat_interval_min` minutes when operational. For two consecutive heartbeats of the same unit, separated by a gap of at least `r v$heartbeat_offline_gap_min` minutes, an offline interval starts `r v$heartbeat_interval_min` minutes after the first of them (the first interval after the last heartbeat is counted as online) and ends at the second heartbeat (Figure 1). The period between the start of the reporting period and the first heartbeat of a unit, and between its last heartbeat and the end of the period, is treated in the same way, within the period covered by the heartbeat data of all units. A unit with no heartbeat in a period covered by the data is offline for the whole period; a unit that does not exist in the heartbeat data is reported as "Not evaluated".
+
+```{r fig-availability, fig.cap="Figure 1. Offline interval derived from the heartbeats of an IDF unit (schematic, synthetic data)."}
+figs$availability
+```
+
+**Daylight restriction.** Each offline interval is clipped to the daylight hours of each day (sunrise to sunset, local time). Night time is not counted as monitoring time or as offline time.
+
+## Availability by IDF Unit
+
+For each IDF unit $f$, the daylight monitoring time $T_{daylight}$ is the sum of the daylight minutes of all days of the period, which is the same for every unit. The offline percentage and the availability are:
+
+$$Offline_f\ (\%) = \frac{T_{offline,f}}{T_{daylight}} \times 100, \qquad Availability_f\ (\%) = 100 - Offline_f$$
+
+where $T_{offline,f}$ is the sum of the daylight minutes of the offline intervals of unit $f$. The availability is assigned to one category: <60%, 60-80%, 80-90%, 90-96% or >96% (upper limit of each class included). The values are calculated for the reporting period only: a short period gives more weight to a single gap, and contractual availability must be read for the contractual reference period.
+
+## Availability Calendar
+
+Each daylight slot of `r v$heartbeat_interval_min` minutes of each day is shown in a calendar (date on the horizontal axis, time of day on the vertical axis), for the five units with the largest offline time. A slot with a heartbeat is *Online*. A slot without a heartbeat is classified using two independent sources of evidence, searched inside the same period of the gap (section 2.3). Night slots are shown separately and slots without calendar data are shown as *No data*. An extended calendar with ten units is exported as an image.
+
+## Offline Evidence
+
+An offline interval means that no heartbeat was received; it does not show by itself whether the detection and curtailment function was active. Two sources of evidence are searched inside each offline interval, restricted to its daylight part:
+
+1. a curtailment order triggered during the interval by a track of the same IDF unit, for the turbine(s) associated with that unit in the turbine and IDF unit matrix (a manual matrix when available, otherwise by the geometric overlap of the detection range of `r v$idf_op_detection_range` m with the turbine);
+2. SCADA rotor-speed records of the associated turbine(s) during the interval.
+
+Each interval is classified as *IDF unit communication failure* (curtailment triggered during the gap), *Turbine operational, no detection* (no curtailment, but SCADA records exist) or *No evidence (heartbeat and SCADA both missing)* (neither source exists). Intervals where a curtailment exists are classified as communication failure irrespective of SCADA.
+
+### Unavailability Summary
+
+- The *raw* offline percentage counts all offline minutes of section 2.1.
+- The *net* (confirmed) offline percentage is the raw offline time minus the time classified as *IDF unit communication failure*. Time classified as *No evidence* is not subtracted; it is shown separately because it needs manual review.
+- The communication failure time is a lower bound when the track that triggered a curtailment is not present in the track data.
+
+## Availability Frequency
+
+The number of IDF units in each availability category of section 2.1.
+
+## Spatial Distribution of Unavailability
+
+Each turbine is represented by a point, positioned with the turbine shapefile and sized by the offline percentage of its primary IDF unit. The first plot uses the raw offline percentage and the second the net percentage of section 2.3.1.
+
+# Observed Species
+
+## Track Level Entropy
+
+For each track, the species labels recorded along the track are used to compute the number of distinct species and a normalised Shannon entropy. For a track with $n$ records of which a proportion $p_i$ is assigned to species $i$ (among $S$ distinct species), the Shannon entropy and its normalised form (Pielou's evenness) are:
+
+$$H = -\sum_{i=1}^{S} p_i \ln p_i, \qquad J = \frac{H}{\ln S}$$
+
+$J$ is 0% for a track classified as a single species throughout and 100% when the classifications alternate as evenly as possible between the $S$ species of that track. Because $J$ is normalised by the maximum of each track, it can be compared between tracks with different numbers of species. The table of species combinations gives, for each number of distinct species in a track, the number of tracks and the most frequent combination (for one species, the most frequently detected species).
+
+# Curtailments by Species
+
+## Curtailments by Species
+
+Each curtailment is assigned the species logged in the curtailment order, which is the classification at that moment and not the final classification of the track (section 8). The species are grouped according to the lists of the settings: priority species (`r fl(v$prioritysp)`), non-priority species, other species, and *uncategorized* for any species not in the lists. The table gives, for each species, the number of curtailments and the percentage of all curtailments of the period.
+
+## Curtailments by Priority Group
+
+The same curtailments grouped by species group: priority, non-priority, other and uncategorized.
+
+# Short-Track Curtailments
+
+**Definition.** A short track is a track with fewer than `r v$shorttrack_min_points` recorded points, which gives little accumulated information to confirm species and trajectory before a decision. Short-track curtailments are those triggered by a short track whose first record is within `r v$shorttrack_eval_range` m of the turbine (Figure 2).
+
+```{r fig-short-track, fig.cap="Figure 2. Short-track and long-track in relation to the evaluation range of the turbine (schematic, synthetic data)."}
+figs$short_track
+```
+
+**Calculation.**
+
+1. The number of points of each track is counted over the records of the reporting period.
+2. The horizontal distance to the turbine at the first record of the track ($x2d$) is taken as an approximation of the distance at the moment of the order.
+3. A curtailment is a short-track curtailment when $n_{points} < `r v$shorttrack_min_points`$ and $x2d < `r v$shorttrack_eval_range`$ m.
+
+$$Short\text{-}track\ curtailments\ (\%) = \frac{N_{short\text{-}track,\ close}}{N_{curtailments}} \times 100$$
+
+The report also gives the total number of short tracks of the farm in the period and, for the priority species, the distribution of the short-track curtailments among species.
+
+# Curtailment Response & Latency
+
+**Purpose.** To describe how the turbine rotor speed (SCADA) evolves after a curtailment order.
+
+**Inputs and population.** Curtailments and SCADA rotor-speed readings of the turbines with SCADA data in the reporting period. The rotor speed at the start of an order, $RPM_0$, is the latest SCADA reading recorded at or before the start of the order and up to `r v$curtailment_start_end_gap_sec` s before it; a reading recorded after the start is never used, so that the baseline cannot contain part of the response. The orders are then separated as follows, and the counts of each group are given in the report:
+
+- *No data*: no reading within `r v$curtailment_start_end_gap_sec` s before the start; these orders are not assessed;
+- *Below cut-in*: $RPM_0$ below the cut-in speed of `r v$curtailment_cutin_rpm` rpm; the turbine was not operating, so there is no response to measure; these orders are not assessed;
+- *Assessed*: all other orders.
+
+**Search window.** For each assessed order, the readings searched are those between the start of the order and `r v$shutdown_time_buffer_sec` s after its end (Figure 3), because the turbine may take longer to reach a threshold than the duration of the order.
+
+```{r fig-response, fig.cap="Figure 3. Rotor speed around a curtailment order: start rpm, latency (first reading with the defined decline), and time to each rpm threshold (schematic, synthetic data)."}
+figs$response
+```
+
+## Response Latency
+
+The latency of an order $c$ is the time from the start of the order $t_0$ to the first SCADA reading in the search window whose rotor speed has declined by at least a fraction $p$ = `r pct(v$curtailment_latency_decline_pct)` relative to the rotor speed at the start:
+
+$$t_{lat,c} = \min\{\, t \in [t_0,\ t_{end} + `r v$shutdown_time_buffer_sec`\ s] : \frac{RPM_0 - RPM(t)}{RPM_0} \geq p \,\} - t_0$$
+
+The resolution of the latency is that of the SCADA readings. The mean and median latency are computed over the orders in which a reading with the decline exists; the other assessed orders are counted as *No response* (section 6.3). The table gives the results by turbine.
+
+### Response Latency Bands
+
+Among the orders with a latency, the percentage with latency up to each of the cut-offs of `r fl(v$latency_cutoffs_sec)` s.
+
+### Response Latency Distribution
+
+Histogram of the latencies of the assessed orders.
+
+### Latency Temporal Pattern
+
+Number of orders, percentage of orders without data, number and percentage of no-response events, and mean, median and standard deviation of the latency, by `r v$response_timeline_unit` of the reporting period (the week or month is identified by its first date).
+
+## Shutdown Time
+
+The time to threshold of an order is the time from the start of the order to the first SCADA reading in the search window with a rotor speed below each of the thresholds of `r fl(v$shutdown_time_thresholds)` rpm (Figure 3):
+
+$$T_{<r,c} = \min\{\, t : RPM(t) < r \,\} - t_0, \qquad r \in \{`r paste(v$shutdown_time_thresholds, collapse = ", ")`\}\ rpm$$
+
+If no reading reaches the threshold in the window, the time is not defined for that order and threshold. The population is the same as for the latency (orders with a baseline within `r v$curtailment_start_end_gap_sec` s and at or above the cut-in speed). The `r v$safe_shutdown_rpm` rpm threshold is the one used as the "stopped" threshold in the technical summary. Because SCADA readings are continuous values, a reading of exactly 0 rpm is rarely reached and the 0 rpm threshold has many undefined values.
+
+### Time to Threshold by Turbine
+
+For each turbine and threshold: number of orders, number and percentage of orders that reached the threshold, and mean, median, standard deviation, minimum and maximum time to the threshold.
+
+### Time to Threshold Bands
+
+For each threshold, the percentage of the orders that reached it in less than `r v$shutdown_time_low_cut` s (*below cut*) and in more than `r v$shutdown_time_high_cut` s (*above cut*). Orders between the two cut-offs belong to neither band.
+
+### Time to Threshold Distribution
+
+Histogram of the times to each threshold.
+
+## No-Response Events
+
+A no-response event is an assessed order for which no SCADA reading in the search window shows a decline of `r pct(v$curtailment_latency_decline_pct)` or more relative to $RPM_0$. The table gives, by turbine, the number of assessed orders and of no-response events. Orders classified as *No data* or *Below cut-in* are not no-response events and are counted separately.
+
+## Example Response Profiles
+
+Rotor-speed profiles of individual orders, from `r v$curtailment_example_window_before_min` minute(s) before to `r v$curtailment_example_window_after_min` minutes after the start of the order, with the start and end of the order marked. Up to `r v$curtailment_example_n` examples of each category are shown: the slowest responses (the longest latencies) and the most recent no-response events. They are selected for illustration and are not a random or representative sample. The report always states the counts behind each category, including when there is no example to plot.
+
+**Assumptions and limitations of sections 6.1 to 6.4.** The response is assessed on SCADA readings, so the precision of any time is limited by the interval between readings. The latency does not measure how long the turbine takes to stop, only when the rotor speed starts to fall. After an order, a turbine typically needs a few minutes to recover its speed, so a response to a later order does not fall inside the search window of the previous one.
+
+# Safe Distance (KNE Methodology)
+
+**Purpose.** To compare the distance of the bird to the turbine when the order is triggered with the distance the bird would cover while the turbine slows down, following the safe-distance concept of the KNE checklist.
+
+**Calculation.** For each curtailment with a track in the track data:
+
+1. *Time to threshold*, $T_{<r,c}$: time from the start of the order to the first SCADA reading below `r v$safe_dist_rpm_threshold` rpm, with the same baseline rule as in section 6 (reading up to `r v$curtailment_start_end_gap_sec` s before the start) and the search window limited to the duration of the order. The cut-in filter of section 6 is not applied here.
+2. *Track speed*, $\bar{v}_c$: mean of the speeds between consecutive records of the track that triggered the order, using only speeds greater than zero and below the `r pct(v$safe_dist_speed_trim_q)` quantile of the speeds of that track, to limit the influence of outliers.
+3. *Minimum safe distance*: distance travelled by the bird during the time to threshold, at the speed of its own track.
+4. *Distance at the order*, $x2d_c$: horizontal distance between the bird and the turbine at the first record of the track, as an approximation of the moment of the order.
+5. *Margin* and *status*: the order is *OK* when the margin is positive and *Crit* when it is zero or negative (Figure 4).
+
+$$d_{safe,c} = T_{<r,c} \times \bar{v}_c, \qquad margin_c = x2d_c - d_{safe,c}$$
+
+The distances are compared with the KNE reference line of `r v$safe_dist_reference_line_m` m. The turbine state at the order is *already slowing* when $RPM_0$ is below `r v$safe_dist_already_slowing_rpm` rpm (the turbine was slowing down from a previous order) and *full speed* otherwise.
+
+```{r fig-safe-distance, fig.cap="Figure 4. Safe-distance criterion: distance at the first track record, minimum safe distance and margin (schematic, synthetic data)."}
+figs$safe_distance
+```
+
+## Overall
+
+For the priority species together: number of orders with a calculated margin, number and percentage of *OK* and *Crit*, mean time to threshold, mean track speed, percentage of orders with the turbine already slowing, and mean and median minimum safe distance.
+
+## By Species
+
+The same statistics for each priority species.
+
+## Distribution
+
+Histogram of the distance at the order by priority species, with the reference line, and the plot of the distance at the order against the minimum safe distance, by status.
+
+**Assumptions and limitations.** The criterion is a theoretical worst case: it assumes that the bird flies directly towards the turbine at the mean speed of its own track, and that $x2d$ equals the distance at the moment of the order. Birds do not necessarily follow a straight trajectory and may change speed, height or direction. A low minimum safe distance results from a short time to threshold or from a slow bird; a short time is expected when the turbine was already slowing from a previous order.
+
+# Bi-Directional ID Transitions
+
+**Purpose.** The IDF classification of a track can change along the track, and the decision to curtail is taken with the classification at that moment. This section describes the curtailments and the risks associated with changes between priority (P) and non-priority (NP) classifications.
+
+**Population.** Tracks with at least two distinct species labels. The last species recorded in the track is used as the final classification of the track.
+
+**Time-based and distance-based criteria for a late curtailment (Figure 5).** Two criteria are calculated in parallel:
+
+- *Late by time*: the first curtailment of the track starts more than `r v$id_transition_late_time_sec` s after the first record of the track classified as priority;
+- *Late by distance*: the track is classified as priority at the end, and the distance to the nearest turbine at its first record classified as priority (as calculated by the IDF system, 3D) is at most `r v$track_proximity_threshold_m` m.
+
+```{r fig-id-transition, fig.cap="Figure 5. Classification along a track from non-priority to priority, curtailment start and the time criterion for a late curtailment (schematic, synthetic data)."}
+figs$id_transition
+```
+
+## Risk by Direction
+
+Each multi-species track is assigned one category:
+
+- **P to NP (unnecessary curtailment)**: a curtailment was triggered and the final classification of the track is non-priority; the turbine was stopped unnecessarily;
+- **NP to P, no curtailment (near)**: the final classification is priority, no curtailment was triggered, and the track was within `r v$track_proximity_threshold_m` m at its first priority record;
+- **NP to P, no curtailment (far)**: the final classification is priority, no curtailment was triggered, and the track was farther than that distance;
+- **NP to P, late curtailment**: the final classification is priority, a curtailment was triggered, and at least one of the two late criteria applies;
+- **No risk**: any other multi-species track.
+
+The table gives the number of tracks of each category and its percentage of the multi-species tracks. A separate line counts the individual curtailments (a track can trigger more than one) that originated from P to NP tracks, and their percentage of all curtailments of the period.
+
+**Assumptions and limitations.** The last species of the track is a proxy of its final classification. The distance used in the distance criterion is the 3D distance computed by the IDF system, which may differ from a distance recalculated from the turbine coordinates for positions near the boundary of the threshold.
+
+# Biological Flight Metrics
+
+**Population.** Records classified as a priority species, from tracks with at least `r v$flight_min_track_points` such records, with a flight speed greater than `r v$flight_speed_ms_min` m/s and smaller than `r v$flight_speed_ms_max` m/s and with a height above ground equal to or greater than 0 m. The same filtered records are used for the tables and the plot of the distributions.
+
+## Flight Speed by Species
+
+For each species: number of records, mean, median, standard deviation, minimum and maximum of the flight speed.
+
+## Flight Height by Species
+
+For each species: number of records, mean, median, standard deviation, minimum and maximum of the height above ground, and the percentage of records inside the rotor-swept risk zone, between `r v$riskHeight_lower` and `r v$riskHeight_upper` m above ground (Figure 6). Records with negative height are excluded from the statistics.
+
+```{r fig-risk-height, fig.cap="Figure 6. Height records along a flight path and the rotor-swept risk zone (schematic, synthetic data)."}
+figs$risk_height
+```
+
+## Distribution
+
+Distributions of flight speed and height by species, with the risk zone marked on the height axis.
+
+# Minimum Individuals per Time Bin
+
+**Purpose.** To estimate the minimum number of distinct individuals of each priority species present at the same time.
+
+**Calculation.** For each priority species, the records are grouped in time bins of `r v$min_individuals_bin_min` minutes. Inside each bin, two tracks are linked when the minimum distance between any pair of their positions in that bin is smaller than `r v$min_individuals_merge_dist_m` m. Linked tracks form groups (a chain of tracks, A near B and B near C, forms one group even if A and C are far from each other), and the minimum number of individuals in the bin is the number of groups (Figure 7). Tracks of different species are never merged. The result is a minimum, not a population estimate.
+
+```{r fig-min-individuals, fig.cap="Figure 7. Grouping of tracks in a time bin into individuals (schematic, synthetic data)."}
+figs$min_individuals
+```
+
+## Summary
+
+For each priority species: number of bins with records of the species, peak number of individuals in a bin and the start of the bin with the peak, and the mean number of individuals per bin among the bins with at least one individual.
+
+## Daily Peak, by Species
+
+For each day and species, the maximum number of individuals observed in a single bin.
+
+---
+
+# Annexes
+
+## Parameter values
+
+Values of the analysis parameters used by the monthly reports, read from the settings files of the wind farms (`inputs/monthlyReportSettings_<farm>.R`). Parameters whose value differs between wind farms are identified below the table.
+
+```{r annex-parameters}
+fmt_val <- function(x) if (is.numeric(x) || is.character(x) || is.logical(x)) paste(x, collapse = ", ") else "-"
+rows <- list(
+  c("2", "Expected heartbeat interval (min)", fmt_val(v$heartbeat_interval_min)),
+  c("2", "Minimum gap between consecutive heartbeats that starts an offline interval (min)", fmt_val(v$heartbeat_offline_gap_min)),
+  c("2.3", "IDF operational detection range used to associate units and turbines (m)", fmt_val(v$idf_op_detection_range)),
+  c("5", "Number of points below which a track is a short track", fmt_val(v$shorttrack_min_points)),
+  c("5", "Evaluation range of short-track curtailments (m)", fmt_val(v$shorttrack_eval_range)),
+  c("6", "Maximum time before the start of the order for the baseline SCADA reading (s)", fmt_val(v$curtailment_start_end_gap_sec)),
+  c("6", "Cut-in speed (rpm)", fmt_val(v$curtailment_cutin_rpm)),
+  c("6", "Search window after the end of the order (s)", fmt_val(v$shutdown_time_buffer_sec)),
+  c("6.1", "Decline of rotor speed that defines the response (fraction of the start rpm)", fmt_val(v$curtailment_latency_decline_pct)),
+  c("6.1", "Cut-offs of the latency bands (s)", fmt_val(v$latency_cutoffs_sec)),
+  c("6.1", "Time unit of the latency temporal pattern", fmt_val(v$response_timeline_unit)),
+  c("6.2", "Thresholds of time to rpm (rpm)", fmt_val(v$shutdown_time_thresholds)),
+  c("6.2", "Lower cut-off of the time bands (s)", fmt_val(v$shutdown_time_low_cut)),
+  c("6.2", "Upper cut-off of the time bands (s)", fmt_val(v$shutdown_time_high_cut)),
+  c("6.2", "Threshold for 'stopped' in the technical summary (rpm)", fmt_val(v$safe_shutdown_rpm)),
+  c("6.4", "Number of examples per category", fmt_val(v$curtailment_example_n)),
+  c("6.4", "Minutes before the start of the order shown in the profile", fmt_val(v$curtailment_example_window_before_min)),
+  c("6.4", "Minutes after the start of the order shown in the profile", fmt_val(v$curtailment_example_window_after_min)),
+  c("7", "Threshold of time to rpm for the safe distance (rpm)", fmt_val(v$safe_dist_rpm_threshold)),
+  c("7", "Quantile that trims the track speed", fmt_val(v$safe_dist_speed_trim_q)),
+  c("7", "KNE reference line (m)", fmt_val(v$safe_dist_reference_line_m)),
+  c("7", "Start rpm below which the turbine is 'already slowing' (rpm)", fmt_val(v$safe_dist_already_slowing_rpm)),
+  c("8", "Time criterion of a late curtailment (s)", fmt_val(v$id_transition_late_time_sec)),
+  c("8", "Distance criterion of a late curtailment (m)", fmt_val(v$track_proximity_threshold_m)),
+  c("9", "Minimum number of records of a track", fmt_val(v$flight_min_track_points)),
+  c("9", "Minimum flight speed (m/s, excluded at or below)", fmt_val(v$flight_speed_ms_min)),
+  c("9", "Maximum flight speed (m/s, excluded at or above)", fmt_val(v$flight_speed_ms_max)),
+  c("9", "Lower limit of the rotor-swept risk zone (m above ground)", fmt_val(v$riskHeight_lower)),
+  c("9", "Upper limit of the rotor-swept risk zone (m above ground)", fmt_val(v$riskHeight_upper)),
+  c("10", "Time bin duration (min)", fmt_val(v$min_individuals_bin_min)),
+  c("10", "Distance below which two tracks are one individual (m)", fmt_val(v$min_individuals_merge_dist_m))
+)
+pt <- data.frame(Section = vapply(rows, `[`, "", 1L), Parameter = vapply(rows, `[`, "", 2L), Value = vapply(rows, `[`, "", 3L), stringsAsFactors = FALSE)
+tbl(pt, widths_cm = c(2.2, 10.2, 4.2))
+```
+
+```{r annex-differs, results='asis'}
+if (length(params$farm_differs) > 0L) {
+  cat(sprintf("\nParameters with a different value between wind farms: %s.\n", paste(params$farm_differs, collapse = ", ")))
+} else {
+  cat("\nAll the parameters listed have the same value in the wind farms covered by this document.\n")
+}
+```
+
+## Priority species
+
+Species treated as priority in the monthly reports: `r fl(v$prioritysp)`.
