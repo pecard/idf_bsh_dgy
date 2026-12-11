@@ -31,6 +31,13 @@
   (8 days by default in the reports so far; may need to be longer for other
   cases, since survey frequency and carcass detectability vary).
 
+- The monthly report's calculation logic is the reference for methods text.
+  The Zarafshan validation report (older, written with less knowledge of the
+  system) is only a model for structure and wording, never for thresholds or
+  definitions. When the text of any report/methods note disagrees with what
+  the code actually does, correct the TEXT to match the code (and the
+  monthly logic), not the other way round.
+
 ## Language of xlsx exports
 
 - Every xlsx produced by the pipeline (annexes, exploratory workbooks like

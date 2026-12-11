@@ -144,7 +144,7 @@ cat(sprintf(
 
 Each IDF unit is analysed for the turbines it protects. The primary unit of a turbine is the one with the largest overlap between the detection buffer of the unit and that of the turbine; the other units overlapping `r if (params$relation_min_pct_coverage > 0) paste0("at least ", params$relation_min_pct_coverage, "%") else "any part"` of the turbine buffer are secondary, tertiary, ... units in decreasing order of coverage`r if (is.finite(params$relation_max_secondary)) paste0(" (at most ", params$relation_max_secondary, " per turbine)") else ""`, unless a manual turbine-IDF matrix defines them. The buffer radius is `r params$idf_op_detection_range` m. Unit names are the full IDF unit names reported in the heartbeat files.
 
-Each IDF unit sends a heartbeat approximately every `r params$heartbeat_interval_min` minutes when operational; a unit is considered offline once `r params$heartbeat_offline_gap_min` minutes pass without a heartbeat, counting only daylight hours (sunrise to sunset, computed from the project coordinates). Every offline interval is then classified by the evidence available for the same period:
+Each IDF unit sends a heartbeat approximately every `r params$heartbeat_interval_min` minutes when operational; an offline interval starts when two consecutive heartbeats of a unit are at least `r params$heartbeat_offline_gap_min` minutes apart (the first `r params$heartbeat_interval_min` minutes after the last heartbeat are counted as online), counting only daylight hours (sunrise to sunset, computed from the project coordinates). Every offline interval is then classified by the evidence available for the same period:
 
 ```{r comm-failure-def, results='asis'}
 if (isFALSE(params$attribution_by_unit)) {

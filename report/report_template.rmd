@@ -317,7 +317,7 @@ This report is descriptive and fully automated, generated end-to-end by an R cod
 
 # System Availability (Heartbeats)
 
-Heartbeats are expected every `r params$heartbeat_interval_min` minutes; an IDF unit is considered offline once the gap since its last heartbeat exceeds `r params$heartbeat_offline_gap_min` minutes (at least 2 consecutive heartbeats missed). Even then, the first `r params$heartbeat_interval_min` minutes of that gap are still counted as online, not offline -- a single missed heartbeat, on its own, never registers as offline time. Full project history to date.
+Heartbeats are expected every `r params$heartbeat_interval_min` minutes. An offline interval starts when two consecutive heartbeats of an IDF unit are at least `r params$heartbeat_offline_gap_min` minutes apart (at least one expected heartbeat missed). The first `r params$heartbeat_interval_min` minutes after the last heartbeat are counted as online, so the offline time of a gap is its duration minus `r params$heartbeat_interval_min` minutes. Full project history to date.
 
 ## Availability by IDF Unit
 
