@@ -162,3 +162,6 @@ Ficheiros gerados em `/tmp/` (ex: relatório Word `build_report_en.js`, matriz d
 
 ## Nota metodologica: numeracao
 - Capitulo 1 "Methods" (descricao breve) com as seccoes do relatorio mensal em 1.1 ... 1.10 (um nivel abaixo); Annexes passa a capitulo 2. Referencias cruzadas e teste de titulos ajustados.
+
+## Relatorio mensal: cabecalho
+- Cabecalho reduzido a titulo + Responsible; "Code version" (so o commit, sem "uncommitted local changes" -- aviso na consola) e o paragrafo descritivo passam para o capitulo 11 (Methodology, Definitions and Data Notes), antes de "Data and period".

@@ -299,19 +299,7 @@ por colunas mais estreitas (max_col_width_cm) e nomes de coluna mais curtos,
 em vez de mexer na orientacao da pagina.
 -->
 
-**`r params$project_ref`**
-
-Monthly report: `r params$report_month`
-
-Report period: `r params$report_start` to `r params$report_end`
-
-Analysis date: `r params$analysis_date`
-
 Responsible: `r params$username`
-
-Code version: `r params$code_version`
-
-This report is descriptive and fully automated, generated end-to-end by an R code pipeline. It presents the metrics produced by the IDF analysis pipeline for the month above, without further interpretation, except where an explicit threshold (e.g. the KNE safe-distance reference line, shutdown-time bands) is already part of the pre-defined methodology.
 
 ---
 
@@ -1064,6 +1052,10 @@ This section states how each figure of the report is obtained, so that every num
 ```{r annex-helpers, include=FALSE}
 pv <- function(x, default = "not available") if (is.null(x) || length(x) == 0L || all(is.na(x)) || identical(x, "")) default else paste(x, collapse = ", ")
 ```
+
+Code version: `r pv(params$code_version)`
+
+This report is descriptive and presents the effectiveness metrics for the month above, without extensive interpretation, except where an explicit threshold (e.g. the KNE safe-distance reference line, shutdown-time bands) is already part of the pre-defined methodology. The full methodological description can be found in the separate Methodological Note Report.
 
 **Data and period**
 

@@ -159,7 +159,10 @@ get_code_version <- function() {
   } else {
     hash[1]
   }
-  if (dirty) paste0(out, " + uncommitted local changes") else out
+  # alteracoes locais nao commitadas: so' aviso na consola -- a versao impressa no relatorio
+  # mostra apenas o commit (pedido do Paulo, 2026-12)
+  if (dirty) message("Aviso: ha alteracoes locais nao commitadas -- a versao do codigo indicada no relatorio refere so' o ultimo commit.")
+  out
 }
 code_version <- get_code_version()
 
