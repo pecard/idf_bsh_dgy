@@ -16,12 +16,12 @@ stopifnot(all(setdiff(methods_setting_names, "project_ref") %in% names(mv$v)),
           identical(mv$v$shutdown_time_thresholds, c(2, 1, 0)), identical(mv$v$latency_cutoffs_sec, c(20, 30, 40, 60)),
           grepl("BSH", mv$project_refs), grepl("DGY", mv$project_refs))
 
-## 3. a estrutura de titulos da nota espelha a do relatorio mensal (mesma ordem e mesmos niveis => mesma numeracao)
+## 3. a estrutura de titulos da nota espelha a do relatorio mensal (mesma ordem; um nivel abaixo do capitulo 1 'Methods' => numeracao 1.n)
 headings <- function(file) {
   x <- readLines(file, warn = FALSE)
   fence <- cumsum(grepl("^```", x)) %% 2L == 1L        # dentro de um chunk de codigo
   x <- x[!fence & !grepl("^```", x)]
-  h <- x[grepl("^#{1,3} ", x)]
+  h <- x[grepl("^#{1,4} ", x)]
   gsub("^(#+) +", "\\1 ", h)
 }
 h_month <- headings("report/monthly_report_template.rmd")
@@ -29,6 +29,9 @@ h_note  <- headings("report/methods_note_template.rmd")
 ## o relatorio mensal fecha com o capitulo curto "Methodology, Definitions and Data Notes" e os anexos: a nota substitui-os pelo seu proprio anexo
 h_month_core <- h_month[seq_len(match("# Methodology, Definitions and Data Notes", h_month) - 1L)]
 h_note_core  <- h_note[seq_len(match("# Annexes", h_note) - 1L)]
+## a nota agrupa o conteudo no capitulo "# Methods" (1): todos os titulos do relatorio mensal descem um nivel (1.n.m = n.m do relatorio)
+stopifnot(identical(h_note_core[1], "# Methods"))
+h_note_core <- sub("^#", "", h_note_core[-1])
 stopifnot(identical(h_note_core, h_month_core))
 
 ## 4. render completo (pandoc) com os valores reais: docx criado, sem "NA"/"NULL" nem marcas de inline code por avaliar

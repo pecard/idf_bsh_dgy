@@ -159,3 +159,6 @@ Ficheiros gerados em `/tmp/` (ex: relatório Word `build_report_en.js`, matriz d
 ## Safe distance alinhada com KNE (r_Rotor)
 - `compute_safe_distance()` passa a somar o raio do rotor (`rotor_radius_m`, obrigatorio): `min_safe_dist_m = tempo ate ao limiar x velocidade do track + raio` (KNE 2019, cap. 6.2). Settings: `safe_dist_rotor_radius_m` (BSH/DGY, userSettings e monthlyReportSettings) = 77.5 m (BSH e DGY); sem valor o calculo para com erro.
 - 2 rpm e 600 m (outer cylinder IDF) sao opcoes do projeto, nao valores do KNE; textos/comentarios corrigidos. Templates e nota metodologica atualizados.
+
+## Nota metodologica: numeracao
+- Capitulo 1 "Methods" (descricao breve) com as seccoes do relatorio mensal em 1.1 ... 1.10 (um nivel abaixo); Annexes passa a capitulo 2. Referencias cruzadas e teste de titulos ajustados.
