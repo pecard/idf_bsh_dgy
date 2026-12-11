@@ -312,7 +312,7 @@ safe_dist_reference_line_m <- 600 # em metros; linha de referencia nos plots -- 
 # "already_slowing"), distinto do cenario mais gravoso de velocidade normal de
 # operacao ("full_speed") -- operacional normal ~10-12 rpm
 safe_dist_already_slowing_rpm <- 6
-safe_dist_rotor_radius_m   <- NA_real_ # m; raio do rotor (KNE 2019, r_Rotor) somado a distancia minima segura -- OBRIGATORIO, PREENCHER (compute_safe_distance() para se for NA)
+safe_dist_rotor_radius_m   <- 77.5 # m; raio do rotor (KNE 2019, r_Rotor) somado a distancia minima segura -- obrigatorio (compute_safe_distance() para se for NA)
 
 
 ## -- 4. Fatality investigation (cross-cutting: 3.1 + 3.5-3.7 + 4) --
