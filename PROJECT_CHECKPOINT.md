@@ -165,3 +165,6 @@ Ficheiros gerados em `/tmp/` (ex: relatório Word `build_report_en.js`, matriz d
 
 ## Relatorio mensal: cabecalho
 - Cabecalho reduzido a titulo + Responsible; "Code version" (so o commit, sem "uncommitted local changes" -- aviso na consola) e o paragrafo descritivo passam para o capitulo 11 (Methodology, Definitions and Data Notes), antes de "Data and period".
+
+## Technical Summary: frase net availability
+- "net offline time drops to X%" era incondicional; agora distingue comm_failure_mins > 0 (minutos excluidos e net em minutos e %) de == 0 ("net offline time equals the raw value").

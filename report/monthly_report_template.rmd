@@ -330,10 +330,20 @@ if (!is.null(params$techsum_daylight_mins_total)) {
     params$heartbeat_interval_min
   )
   if (!is.null(params$net_availability_overall)) {
-    techsum_availability_txt <- paste0(techsum_availability_txt, sprintf(
-      " Once minutes with confirmed evidence of continued operation are excluded (a curtailment fired despite the missing heartbeat), net offline time drops to %.1f%% -- see the Unavailability Summary in section 2.3 for the full raw/net/pending-review breakdown, since this distinction matters for contract-availability reporting.",
-      params$net_availability_overall$net_offline_pct
-    ))
+    net_ov <- params$net_availability_overall
+    techsum_net_tail <- " -- see the Unavailability Summary in section 2.3 for the full raw/net/pending-review breakdown, since this distinction matters for contract-availability reporting."
+    if (isTRUE(net_ov$comm_failure_mins > 0)) {
+      techsum_availability_txt <- paste0(techsum_availability_txt, sprintf(
+        " Excluding the %s minutes with confirmed evidence of continued operation (a curtailment fired despite the missing heartbeat), net offline time is %s minutes (%.1f%%)%s",
+        format(round(net_ov$comm_failure_mins), big.mark = ","), format(round(net_ov$net_offline_mins), big.mark = ","),
+        net_ov$net_offline_pct, techsum_net_tail
+      ))
+    } else {
+      techsum_availability_txt <- paste0(techsum_availability_txt, sprintf(
+        " No offline minutes have confirmed evidence of continued operation (no curtailment fired during a missing heartbeat), so net offline time equals the raw value%s",
+        techsum_net_tail
+      ))
+    }
   }
   cat(paste0(techsum_availability_txt, "\n"))
 }
