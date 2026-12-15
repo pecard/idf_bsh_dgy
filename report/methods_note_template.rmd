@@ -60,7 +60,7 @@ Code version: `r params$code_version`
 
 This chapter presents the methodology of the monthly IDF reports of the wind farms above and covers the metrics of the effectiveness of the IDF system: the data universe and the availability of the system, the species observed, the curtailments and the response of the turbines, the safe distance, the bi-directional ID transitions, the biological flight metrics and the minimum number of individuals per time bin. The methods are the same for every reporting month and for both wind farms. Sections 1.1 to 1.10 follow the order and titles of sections 1 to 10 of the monthly report, so that section 1.*n* here describes section *n* of the report. The values of all parameters are listed in the Annex (chapter 2). The monthly reports present the metrics without interpretation; this document describes how each metric is obtained and does not interpret results.
 
-## Data Universe and Time Span
+## Datasets and Time Span
 
 ### Row Counts and Date Range
 
@@ -91,7 +91,7 @@ SCADA is collected and downloaded turbine by turbine, so coverage can differ bet
 
 The curtailment and SCADA overlap table gives, for each turbine with data on both sides, the percentage of days of the month with curtailment records and with SCADA records. Turbines without SCADA data cannot be assessed in sections 1.6 and 1.7.
 
-## System Availability (Heartbeats)
+## System Availability (Using Heartbeats Only)
 
 **Purpose.** To quantify, for each IDF unit, the proportion of daylight monitoring time in which the unit was not reporting.
 

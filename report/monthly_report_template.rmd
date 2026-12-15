@@ -377,7 +377,7 @@ if (!is.null(params$techsum_unnecessary_n)) {
 
 ---
 
-# Data Universe and Time Span
+# Datasets and Time Span
 
 ## Row Counts and Date Range
 
@@ -439,7 +439,7 @@ if (!is.null(params$scada_coverage_category_summary)) {
 }
 ```
 
-# System Availability (Heartbeats)
+# System Availability (Using Heartbeats Only)
 
 Heartbeats are expected every `r params$heartbeat_interval_min` minutes. An offline interval starts when two consecutive heartbeats of an IDF unit are at least `r params$heartbeat_offline_gap_min` minutes apart (at least one expected heartbeat missed). The first `r params$heartbeat_interval_min` minutes after the last heartbeat are counted as online, so the offline time of a gap is its duration minus `r params$heartbeat_interval_min` minutes.
 
