@@ -98,7 +98,7 @@ batch_run_one <- function(farm_key, settings_file, farm_dir, month_i, first_mont
     NA_character_
   }, error = function(e) conditionMessage(e))
 
-  docx <- file.path(out_folder, sprintf("IDF_monthly_report_%s.docx", month_i))
+  docx <- file.path(out_folder, sprintf("%s_WPP_IDF_monthly_report_%s.docx", farm_dir, month_i))
   data.frame(
     farm = farm_key, month = month_i, minutes = round(as.numeric(difftime(Sys.time(), t0, units = "mins")), 1),
     status = if (!is.na(err)) "ERROR" else if (!isTRUE(generate_report)) "OK (no docx requested)" else if (file.exists(docx)) "OK" else "No docx produced",

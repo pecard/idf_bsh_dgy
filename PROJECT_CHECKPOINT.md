@@ -168,3 +168,6 @@ Ficheiros gerados em `/tmp/` (ex: relatório Word `build_report_en.js`, matriz d
 
 ## Technical Summary: frase net availability
 - "net offline time drops to X%" era incondicional; agora distingue comm_failure_mins > 0 (minutos excluidos e net em minutos e %) de == 0 ("net offline time equals the raw value").
+
+## Nome do docx mensal
+- <farm_code>_WPP_IDF_monthly_report_<mes>.docx (ex: BSH_WPP_IDF_monthly_report_2026-11.docx); batch atualizado para o mesmo nome.

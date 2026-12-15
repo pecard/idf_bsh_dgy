@@ -1469,7 +1469,7 @@ monthly_report_params <- list(
 ## numeracao de pagina) -- ver comentario em R/report.R (build_idf_report).
 if (isTRUE(generate_report)) {
   build_idf_report(
-    output_file    = file.path(folder_output, sprintf("IDF_monthly_report_%s.docx", report_month)),
+    output_file    = file.path(folder_output, sprintf("%s_WPP_IDF_monthly_report_%s.docx", farm_code, report_month)),
     report_params  = monthly_report_params,
     template       = "report/monthly_report_template.rmd",
     reference_docx = file.path(folder_input, "Mod.001.05_template_documentos_gerais.docx")
