@@ -1,0 +1,210 @@
+---
+title: "Lesser Kestrel (Falco naumanni) PBR Threshold Review -- `r params$project_ref`"
+output:
+  word_document:
+    toc: false
+params:
+  project_ref: ""
+  species_name: ""
+  species_common_name: ""
+  pbr_thresholds: !r NULL
+  current_rmax: !r NULL
+  current_nmin: !r NULL
+  current_fr: !r NULL
+  wind_energy_allocation_fraction: !r NULL
+  s_range: !r NULL
+  alpha_scenarios: !r NULL
+  sensitivity_grid: !r NULL
+  rmax_by_alpha: !r NULL
+  capacity_shares: !r NULL
+  national_wind_capacity_nominal_mw: !r NULL
+  national_wind_capacity_commissioned_mw: !r NULL
+  threshold_scenarios: !r NULL
+  real_mortality: !r NULL
+  mortality_vs_thresholds: !r NULL
+  fig_threshold_comparison: ""
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = FALSE, message = FALSE, warning = FALSE)
+options(knitr.graphics.rel_path = FALSE)
+bash_label <- params$pbr_thresholds$facility[1]
+dgy_label  <- params$pbr_thresholds$facility[2]
+```
+
+Document history / List of changes.
+
+| Version | Changes | Date | Author |
+|---|---|---|---|
+| Version 1 | First draft, prepared in response to the Lenders' request (ADB, on behalf of EBRD/DEG, 17 Nov 2026) to review and revise the Lesser Kestrel PBR threshold methodology | 2026-12 | Paulo Cardoso |
+
+# Context and scope
+
+Lesser Kestrel is currently excluded from automatic IdentiFlight shutdown at
+`r params$project_ref`, subject to continued monitoring under the Post-
+Construction Fatality Monitoring (PCFM) programme and comparison against the
+Project-specific Potential Biological Removal (PBR) threshold. Following
+recorded Lesser Kestrel mortality at Bash/Bash-52 in 2025, the Lenders
+(ADB, on behalf of EBRD and DEG) agreed in principle with ACWA Power that
+"a more stable, ecologically justified approach would be beneficial for
+long-term biodiversity management" and asked that the threshold methodology
+be reviewed and a revised approach brought back for their review. This note
+addresses that request: it reviews the biological parameterisation
+underlying the current threshold against the available literature, and
+compares the result with the real mortality evidence collected to date.
+
+# Current methodology and threshold
+
+The current Project thresholds are fully documented in the 5 Capitals PBR
+Analysis (Nov 2023) and restated identically in both facilities' Collision
+Risk Management Plans:
+
+```{r current-table}
+knitr::kable(
+  params$pbr_thresholds,
+  col.names = c("Facility", "Current Project PBR threshold (fatalities/yr)"),
+  caption = "Current, operative Lesser Kestrel PBR threshold."
+)
+```
+
+PBR = Rmax x 0.5 x Nmin x FR, applied at national (Uzbekistan) level and
+then partitioned: `r params$wind_energy_allocation_fraction * 100`% of the
+national PBR to the wind-energy sector, then among individual wind projects
+by their share of national wind capacity. The current parameterisation is:
+
+- **Rmax = `r params$current_rmax`** -- not derived from *Falco naumanni*'s
+  own demography; assigned from a congener or the Tafila Wind Region
+  Cumulative Effects Analysis (IFC 2017), per the PBR analysis's own stated
+  methodology.
+- **Nmin = `r format(params$current_nmin, big.mark = ",")`** -- national
+  minimum population estimate, synthesised from IUCN, eBird, the Uzbek Birds
+  Database and the Uzbek Redlist (which gives "18 localities, 1,000
+  breeding", the figure used).
+- **FR = `r params$current_fr`** -- conservation-sensitivity factor
+  (Uzbekistan Redlist status: Near Threatened).
+- Capacity share: the original analysis used
+  `r format(params$national_wind_capacity_nominal_mw, big.mark = ",")` MW of
+  national wind capacity "installed or under development" as the
+  denominator -- i.e. including projects not yet operational and therefore
+  not yet contributing to collision mortality.
+
+# Methodology correction: from a borrowed Rmax to a literature-derived one
+
+The same consultancy has already moved away from borrowed/expert-opinion
+Rmax values for bats: the most recent Collision Risk Management Plan
+(Gijduvon 300MW, Sept 2026) derives bat Rmax from literature survival and
+age-at-first-breeding values via the demographic-invariant approximation of
+Frick et al. (2026) -- the same Niel & Lebreton (2005) logic already applied
+to *Vespertilio murinus* at BSH & DGY. No equivalent update has yet been
+made for birds. This review applies the same correction to Lesser Kestrel.
+
+**Adult survival (s).** Two multistate capture-recapture studies give
+consistent estimates: Mihoub et al. (2010, *Biological Conservation*
+143:839-847, France) s = 0.718 (SE 0.013); Serrano, Oro, Ursua & Tella (2005,
+*American Naturalist* 166:E22-E31, Spain) s = 0.72 (SE 0.015) in large
+colonies. No Central Asian demographic study was found; s =
+`r params$s_range[1]`-`r params$s_range[2]` is used throughout.
+
+**Age at first breeding (alpha).** Genuinely uncertain for this species.
+Duriez et al. (2023, *Animal Conservation*) model the French windfarm-impact
+population with partial breeding from age 1 (alpha=1); a more conservative
+reading, in which first-year breeding is negligible, corresponds to alpha=2.
+Both are carried through this analysis.
+
+```{r sensitivity-table}
+knitr::kable(
+  params$sensitivity_grid %>%
+    dplyr::transmute(
+      `Age at first breeding (alpha)` = alpha,
+      `Adult survival (s)` = s,
+      `lambda_max` = round(lambda_max, 3),
+      `Rmax` = round(Rmax, 3),
+      `PBR Uzbekistan` = round(pbr_uzbekistan, 1),
+      `PBR wind energy (50%)` = round(pbr_wind_energy, 1)
+    ),
+  caption = "Literature-derived Rmax and resulting national PBR, by scenario (Nmin = 1,000, FR = 0.5 unchanged)."
+)
+```
+
+At alpha=2, literature-derived Rmax
+(`r round(params$rmax_by_alpha$Rmax_low[params$rmax_by_alpha$alpha == 2], 2)`-`r round(params$rmax_by_alpha$Rmax_high[params$rmax_by_alpha$alpha == 2], 2)`)
+sits close to the current assumption (`r params$current_rmax`). At alpha=1,
+it is roughly `r round(mean(params$rmax_by_alpha$Rmax_low[params$rmax_by_alpha$alpha==1], params$rmax_by_alpha$Rmax_high[params$rmax_by_alpha$alpha==1]) / params$current_rmax, 1)`x
+higher. The two scenarios bracket a real, unresolved question about this
+species' early-life reproduction, not an error in either direction; this
+review does not propose discarding either bound, but it does show the
+current Rmax = 0.29 is not clearly over- or under-stated relative to the
+literature -- it only matches it under the more conservative alpha
+assumption.
+
+# Capacity basis: the second, independent correction
+
+The capacity-share denominator is a separate question from Rmax. ACWA Power
+has already proposed, in correspondence with the Lenders (Nov 2026), using
+actual commissioned national wind capacity
+(`r format(params$national_wind_capacity_commissioned_mw, big.mark = ",")`
+MW, as of July 2026) rather than the original installed-plus-planned figure
+(`r format(params$national_wind_capacity_nominal_mw, big.mark = ",")` MW),
+on the grounds that only operating projects contribute to collision
+mortality. This changes the allocation, not the biology: the Lenders'
+own concern is that, left on the nominal basis, "allowable fatalities at an
+individual Project would progressively decrease as national wind capacity
+increases, irrespective of any corresponding change in the Lesser Kestrel
+population." The two corrections are independent and combine
+multiplicatively:
+
+```{r threshold-scenarios-table}
+knitr::kable(
+  params$threshold_scenarios,
+  col.names = c("Facility", "Rmax basis", "Threshold, nominal capacity (5,100 MW)",
+                "Threshold, commissioned capacity (1,672 MW)"),
+  caption = "Candidate Project PBR thresholds (fatalities/year), by Rmax basis and capacity basis."
+)
+```
+
+# Real mortality evidence vs. candidate thresholds
+
+```{r fig-threshold-comparison}
+knitr::include_graphics(params$fig_threshold_comparison)
+```
+
+```{r mortality-table}
+knitr::kable(
+  params$mortality_vs_thresholds %>%
+    dplyr::select(facility, observed_carcasses_2025, eoa_median, eoa_ci_low, eoa_ci_high, threshold),
+  col.names = c("Facility", "Carcasses recorded, 2025", "EoA median (PCFM Yr 1)",
+                "95% CI low", "95% CI high", "Current threshold"),
+  caption = "Observed and bias-corrected mortality vs. the current threshold. No further Djangeldy fatalities to date; no further Bash/Bash-52 fatalities recorded in 2026 to date (as of 1 Nov 2026)."
+)
+```
+
+At `r bash_label`, the PCFM Year 1 bias-corrected median (5, 95% CI 2-10)
+exceeds the current threshold (3) on its point estimate, which is what
+triggered the present review. It sits comfortably below every candidate
+threshold that corrects either Rmax or the capacity basis (or both), and
+below ACWA's own commissioned-capacity-only proposal (11). At `r dgy_label`,
+no Lesser Kestrel fatalities have been recorded to date against any
+candidate threshold.
+
+# Conclusion and recommendation
+
+The current threshold (3/year at both facilities) is not clearly
+insufficient from a biological standpoint: it is reproduced almost exactly
+by a literature-derived Rmax under the more conservative age-at-first-
+breeding assumption (alpha=2). It is, however, restrictive relative to the
+national wind-capacity basis used to derive it, which both ACWA and the
+Lenders agree should track actually commissioned capacity rather than a
+figure that mechanically shrinks every project's allocation as unrelated
+wind capacity is built elsewhere in the country.
+
+Recommendation: adopt the commissioned-capacity basis now (as already
+proposed to the Lenders), and treat the alpha=1 vs alpha=2 question as the
+priority item for further literature/expert review -- it is the single
+parameter that would most change the outcome, and no Central Asian
+population-specific evidence currently exists to resolve it. Pending that,
+the more conservative literature Rmax (alpha=2) combined with the
+commissioned-capacity basis gives 12/year at Bash/Bash-52 and 11/year at
+Djangeldy -- already above ACWA's own commissioned-capacity-only proposal
+(11/10) and comfortably consistent with the observed mortality evidence at
+both facilities. Should alpha=1 prove the better-supported assumption on
+further review, the same capacity basis would support up to 21/19.
